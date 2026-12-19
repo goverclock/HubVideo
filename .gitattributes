@@ -1,0 +1,13 @@
+* text=auto
+*.sh text eol=lf
+*.cmake text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.ps1 text eol=lf
+*.pem -text
+*.ttf -text
+*.otf -text
+*.png -text
+*.jpg -text
+*.gif -text
+*.ocd2 -text
