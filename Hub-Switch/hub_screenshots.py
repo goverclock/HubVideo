@@ -38,7 +38,7 @@ def ordinary(path, directory):
 
 class Album:
     def __init__(self, library):
-        self.root = library.resolve(strict=True) / "Switch相册"
+        self.root = library.resolve(strict=True) / "SwitchGallery"
         self.lock = threading.Lock()
         self.root.mkdir(exist_ok=True)
         self.games()
@@ -194,20 +194,20 @@ def discover(udp):
             continue
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--library", type=Path, required=True)
-    parser.add_argument("--state", type=Path, required=True)
-    args = parser.parse_args()
-    tls, token = provision(args.state, HOST)
+def serve_album(library, state):
+    tls, token = provision(state, HOST)
     with Receiver(("", PORT), Handler) as server, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         server.tls = tls
         server.authorization = ("Bearer " + token).encode()
-        server.album = Album(args.library)
+        server.album = Album(library)
         udp.bind(("", PORT))
         threading.Thread(target=discover, args=(udp,), daemon=True).start()
         server.serve_forever()
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--library", type=Path, required=True)
+    parser.add_argument("--state", type=Path, required=True)
+    args = parser.parse_args()
+    serve_album(args.library, args.state)

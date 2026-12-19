@@ -18,6 +18,7 @@ class AlbumTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, Receiver(("127.0.0.1", 0), Handler) as server:
             root = Path(directory)
             server.album = Album(root)
+            self.assertEqual(server.album.root.name, "SwitchGallery")
             server.tls, token = provision(root / "test-state", HOST)
             server.authorization = ("Bearer " + token).encode()
             threading.Thread(target=server.serve_forever, daemon=True).start()
