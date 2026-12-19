@@ -39,11 +39,19 @@ HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，连接 Hub
 
 电脑在 `hubshare/SwitchGallery/游戏名 [游戏ID]/` 中保存原始 JPG 和 MP4。无法获取游戏名时只用 ID 建目录。截图与录像用拍摄时间、序号和存储位置区分。录像按 1 MiB 续传，完成后才显示为 MP4。相同路径和大小的文件跳过，遇到同名不同大小的文件保留电脑副本。同步不会删除主机或电脑文件。删除电脑上的备份后，下次扫描可能重新上传。能浏览 HubShare 的设备也能看到备份。
 
-电脑端使用 Python 3.10+，安装 Pillow 和 cryptography。已部署 Hub 视频源的电脑可将 `hub-video-source` 任务的参数改为在原参数前加上 `hub_source.py` 的完整路径，保留原 Python 解释器及所有视频源选项。使用完整服务的 `video_source.py`，仓库内的热点索引模块仅用于热点模式。合并后不再单独启动相册接收端。旧版升级时先停止接收端，将原相册目录改名为 `SwitchGallery`，再启动合并服务。
+电脑端统一使用 **HubShare** 作为 Windows 计划任务名和进程名。使用 Python 3.10+，安装 Pillow 和 cryptography。请使用已部署的完整视频源 `video_source.py`，仓库内的热点索引模块仅用于热点模式。合并后不再单独启动相册接收端。旧版升级时先停止接收端，将原相册目录改名为 `SwitchGallery`，再启动合并服务。
 
 ```powershell
 python -m pip install Pillow cryptography
 python Hub-Switch/hub_source.py "C:/Hub/tools/video_source.py" "$env:USERPROFILE/Desktop/hubshare"
+```
+
+在仓库根目录用 MinGW-w64 构建无窗口进程。HubShare.exe 在进程内加载指定 Python 目录中的 python3.dll。计划任务的程序填写 HubShare.exe 的绝对路径，参数依次为 pythonw.exe、hub_source.py、video_source.py 和片库目录的绝对路径，保留原有视频源选项。各路径单独加引号。迁移后停用旧任务，避免重复监听。
+
+```powershell
+New-Item -ItemType Directory -Force .HubVideo-build
+windres.exe Hub-Switch/HubShare.rc -O coff -o .HubVideo-build/HubShare.res.o
+gcc.exe -municode -mwindows -Os -s Hub-Switch/HubShare.c .HubVideo-build/HubShare.res.o -o .HubVideo-build/HubShare.exe -lshell32
 ```
 
 上例的源脚本路径按实际安装位置替换。未部署视频源时也可单独运行 `python Hub-Switch/hub_screenshots.py --library "$env:USERPROFILE/Desktop/hubshare" --state .HubVideo-build/hotspot`。
