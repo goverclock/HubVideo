@@ -9,6 +9,8 @@
 
 namespace hub {
 
+std::string syncScreenshots(const std::filesystem::path& root, std::atomic<bool>& stop);
+
 class PartialCache;
 enum class CacheBenchmark { Single, Pair, Relay, Hotspot };
 const char* benchmarkLabel(CacheBenchmark mode);

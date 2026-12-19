@@ -503,6 +503,8 @@ public:
 
     ~HubShelf() override {
         updates.stop();
+        stopScreenshots = true;
+        if (screenshots.valid()) screenshots.wait();
         if (downloadState) downloadState->paused = true;
         if (cacheRequest.valid()) cacheRequest.wait();
         if (catalogRequest.valid()) catalogRequest.wait();
@@ -556,6 +558,7 @@ public:
         }, false, false, brls::SOUND_CLICK);
         registerAction("刷新片库", brls::ControllerButton::BUTTON_RT, [this](brls::View*) {
             if (section == Section::Connection) return false;
+            nextScreenshots = {};
             reload();
             return true;
         }, true, false, brls::SOUND_CLICK);
@@ -942,7 +945,25 @@ private:
     }
 
 
+    void collectScreenshots() {
+#ifdef __SWITCH__
+        if (ready(screenshots)) {
+            try { screenshotStatus = screenshots.get(); }
+            catch (...) { screenshotStatus = "相册同步中断，稍后重试"; }
+            nextScreenshots = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+            if (!played && !reading && section == Section::Connection && connectionMessage.empty())
+                page()->showStatus(screenshotStatus);
+        }
+        if (!played && !reading && !screenshots.valid() && std::chrono::steady_clock::now() >= nextScreenshots) {
+            screenshots = std::async(std::launch::async, [this, directory=root] {
+                return hub::syncScreenshots(directory, stopScreenshots);
+            });
+        }
+#endif
+    }
+
     void collectUpdates() {
+        collectScreenshots();
         if (auto current = timeline.lock()) {
             if (!current->complete && downloadState && downloading.id == playingId)
                 downloadState->copyRanges(downloading.size, current->disk);
@@ -1222,7 +1243,7 @@ private:
         current->transfer->setText(transferMessage);
         current->transfer->setVisibility(transferMessage.empty() ? brls::Visibility::GONE : brls::Visibility::VISIBLE);
         if (section == Section::Connection) {
-            current->showStatus(connectionMessage);
+            current->showStatus(connectionMessage.empty() ? screenshotStatus : connectionMessage);
             const auto entries = connectionEntries();
             for (size_t i = 0; i < entries.size(); ++i) current->connectionCards[i]->bind(entries[i]);
             return;
@@ -1345,6 +1366,10 @@ private:
     }
 
     fs::path root;
+    std::atomic<bool> stopScreenshots{false};
+    std::future<std::string> screenshots;
+    std::chrono::steady_clock::time_point nextScreenshots{};
+    std::string screenshotStatus;
     hub::BluetoothAudio bluetooth{root / "bluetooth-device.txt"};
     std::shared_ptr<History> history;
     std::vector<Episode> episodes;

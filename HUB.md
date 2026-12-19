@@ -33,6 +33,21 @@ HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，连接 Hub
 
 播放器会优先读取本机已缓存的字节，并按需请求缺失段。断线或手动暂停后会从已有的缓存继续。原片通过 SHA-256 校验后，断网时也可以从原卡片播放。
 
+## Switch 相册自动备份
+
+2.4.0 开始，HubVideo 在片库或设置页自动查找同一局域网内的配对电脑。每轮结束一分钟后再次检查，片库按 **ZR** 可提前触发下一轮。首次扫描会读取系统相册中机身和 SD 卡上的截图与录像。备份只在 HubVideo 运行期间进行，关闭应用后下次再继续。在「连接设置」顶部可查看最近结果。
+
+电脑在 `hubshare/Switch相册/游戏名 [游戏ID]/` 中保存原始 JPG 和 MP4。无法获取游戏名时只用 ID 建目录。截图与录像用拍摄时间、序号和存储位置区分。录像按 1 MiB 续传，完成后才显示为 MP4。相同路径和大小的文件跳过，遇到同名不同大小的文件保留电脑副本。同步不会删除主机或电脑文件。删除电脑上的备份后，下次扫描可能重新上传。能浏览 HubShare 的设备也能看到备份。
+
+电脑端使用 Python 3.10+，安装 Pillow 和 cryptography。在仓库根目录用 PowerShell 启动接收端，可随 Windows 登录启动同一命令。
+
+```powershell
+python -m pip install Pillow cryptography
+python Hub-Switch/hub_screenshots.py --library "$env:USERPROFILE/Desktop/hubshare" --state .HubVideo-build/hotspot
+```
+
+沿用下文的两个热点配对文件。电脑端的私钥留在本机。普通局域网通过 UDP 17833 发现接收端，配对认证和传输通过 HTTPS TCP 17833 完成。电脑热点下直接连接 192.168.137.1。只向可信本地网络开放这两个端口。若发现失败，请确认设备同网且允许无线设备互访。退出接收端即可暂停备份。
+
 ## Windows 热点直传
 
 运行电脑端的 `Hub-Switch/Start-HubHotspot.ps1`，默认读取桌面上的 `hubshare`。首次启动会生成配对文件并索引视频，此后的启动会复用哈希索引。电脑热点可用后，服务在 `192.168.137.1:17832` 上提供只读 HTTPS。

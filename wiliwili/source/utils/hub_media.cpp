@@ -25,6 +25,10 @@
 #include <nlohmann/json.hpp>
 #ifdef __SWITCH__
 #include <switch.h>
+#include <arpa/inet.h>
+#include <poll.h>
+#include <unistd.h>
+#include <map>
 #endif
 
 namespace hub {
@@ -719,6 +723,165 @@ std::uint32_t Media::networkAddress() {
 #endif
     return 0;
 }
+
+#ifdef __SWITCH__
+namespace {
+std::string screenshotHost() {
+    u32 ip=0, mask=0, gw=0, dns=0, dns2=0;
+    if (R_FAILED(nifmGetCurrentIpConfigInfo(&ip,&mask,&gw,&dns,&dns2)) || !ip || !mask) return {};
+    if ((ip & mask)==(inet_addr("192.168.137.1") & mask) && gw==inet_addr("192.168.137.1"))
+        return "192.168.137.1";
+    int fd=socket(AF_INET,SOCK_DGRAM,0);
+    if (fd<0) return {};
+    struct Close { int fd; ~Close(){ close(fd); } } guard{fd};
+    int yes=1;
+    if (setsockopt(fd,SOL_SOCKET,SO_BROADCAST,&yes,sizeof(yes))<0) return {};
+    sockaddr_in target{};
+    target.sin_family=AF_INET;
+    target.sin_port=htons(17833);
+    target.sin_addr.s_addr=ip | ~mask;
+    constexpr char query[]="HubVideo/album/1?";
+    constexpr char answer[]="HubVideo/album/1!";
+    for (int i=0;i<2;++i) {
+        sendto(fd,query,sizeof(query)-1,0,reinterpret_cast<sockaddr*>(&target),sizeof(target));
+        pollfd p{fd,POLLIN,0};
+        if (poll(&p,1,600)<=0 || !(p.revents&POLLIN)) continue;
+        sockaddr_in peer{};
+        socklen_t len=sizeof(peer);
+        char response[64], host[INET_ADDRSTRLEN];
+        auto n=recvfrom(fd,response,sizeof(response),0,reinterpret_cast<sockaddr*>(&peer),&len);
+        if (n==sizeof(answer)-1 && !memcmp(response,answer,n) && peer.sin_port==target.sin_port &&
+            (peer.sin_addr.s_addr & mask)==(ip & mask) && inet_ntop(AF_INET,&peer.sin_addr,host,sizeof(host)))
+            return host;
+    }
+    return {};
+}
+
+std::string albumTitle(u64 id) {
+    auto data=std::make_unique<NsApplicationControlData>();
+    u64 size=0;
+    NacpLanguageEntry* entry=nullptr;
+    if (R_SUCCEEDED(nsGetApplicationControlData(NsApplicationControlSource_Storage,id,data.get(),sizeof(*data),&size))
+        && size>=sizeof(data->nacp) && R_SUCCEEDED(nacpGetLanguageEntry(&data->nacp,&entry)) && entry)
+        return std::string(entry->name,strnlen(entry->name,sizeof(entry->name)));
+    return {};
+}
+}
+
+std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
+    // Discovery contains no credentials. The TLS identity stays fixed at the paired certificate's SAN.
+    auto ca=(root/"hotspot-ca.pem").u8string();
+    std::ifstream pairing(root/"hotspot.json");
+    if (!pairing || !fs::is_regular_file(ca)) return "相册同步 · 未配对电脑";
+    auto host=screenshotHost();
+    if (host.empty() || stop) return "相册同步 · 等待局域网电脑";
+    auto key=json::parse(pairing).at("api_key").get<std::string>();
+    Media::fromSettings({"https://192.168.137.1:17833/",key});
+    Headers headers(curl_slist_append(nullptr,("Authorization: Bearer "+key).c_str()),curl_slist_free_all);
+    Headers mapping(curl_slist_append(nullptr,("192.168.137.1:17833:"+host+":17833").c_str()),curl_slist_free_all);
+    if (!headers || !mapping || !curl_slist_append(headers.get(),"Content-Type: application/octet-stream") ||
+        !curl_slist_append(headers.get(),"Expect:")) throw std::bad_alloc();
+    auto handle=request("https://192.168.137.1:17833/shots",headers,ca);
+    if (curl_easy_setopt(handle.get(),CURLOPT_CONNECT_TO,mapping.get())!=CURLE_OK) return "相册同步 · 无法连接电脑";
+    curl_easy_setopt(handle.get(),CURLOPT_TIMEOUT,15L);
+    curl_easy_setopt(handle.get(),CURLOPT_NOPROGRESS,0L);
+    curl_easy_setopt(handle.get(),CURLOPT_XFERINFODATA,&stop);
+    curl_easy_setopt(handle.get(),CURLOPT_XFERINFOFUNCTION,
+        +[](void* ptr,curl_off_t,curl_off_t,curl_off_t,curl_off_t)->int {
+            return static_cast<std::atomic<bool>*>(ptr)->load()?1:0;
+        });
+    std::string body;
+    curl_easy_setopt(handle.get(),CURLOPT_WRITEFUNCTION,collect);
+    curl_easy_setopt(handle.get(),CURLOPT_WRITEDATA,&body);
+    auto perform=[&] {
+        body.clear();
+        if (stop || curl_easy_perform(handle.get())!=CURLE_OK) return false;
+        long code=0;
+        curl_easy_getinfo(handle.get(),CURLINFO_RESPONSE_CODE,&code);
+        return code==200;
+    };
+    if (!perform()) return "相册同步 · 电脑连接或配对失败";
+    const auto existing=json::parse(body).at("files").get<std::map<std::string,u64>>();
+    if (R_FAILED(capsaInitialize())) return "相册同步 · 无法访问系统相册";
+    struct Sessions {
+        bool names=R_SUCCEEDED(nsInitialize());
+        ~Sessions(){ if (names) nsExit(); capsaExit(); }
+    } sessions;
+    std::map<u64,std::string> names;
+    unsigned sent=0, skipped=0, failed=0, movies=0;
+    std::vector<unsigned char> bytes;
+    for (auto storage : {CapsAlbumStorage_Nand,CapsAlbumStorage_Sd}) {
+        u64 count=0,actual=0;
+        if (R_FAILED(capsaGetAlbumFileCount(storage,&count)) || count>100000) { ++failed; continue; }
+        if (!count) continue;
+        std::vector<CapsAlbumEntry> files(count);
+        if (R_FAILED(capsaGetAlbumFileList(storage,&actual,files.data(),count)) || actual>count) { ++failed; continue; }
+        files.resize(actual);
+        for (const auto& item:files) {
+            if (stop) return {};
+            const auto& id=item.file_id;
+            const bool movie=id.content==CapsContentType_Movie || id.content==CapsContentType_ExtraMovie;
+            if (!movie && id.content!=CapsContentType_Screenshot) continue;
+            const auto& d=id.datetime;
+            char path[90];
+            snprintf(path,sizeof(path),"%016llX/%04u%02u%02u-%02u%02u%02u-%03u-%u%s",
+                (unsigned long long)id.application_id,d.year,d.month,d.day,d.hour,d.minute,d.second,d.id,id.storage,
+                movie ? (id.content==CapsContentType_ExtraMovie ? "-extra.mp4" : ".mp4") : ".jpg");
+            struct Movie {
+                u64 stream=0;
+                bool open=false;
+                ~Movie(){ if (open) capsaCloseAlbumMovieStream(stream); }
+            } clip;
+            u64 size=item.size;
+            if (movie) {
+                ++movies;
+                clip.open=R_SUCCEEDED(capsaOpenAlbumMovieStream(&clip.stream,&id));
+                if (!clip.open || R_FAILED(capsaGetAlbumMovieStreamSize(clip.stream,&size)) || !size) {
+                    ++failed;
+                    continue;
+                }
+            }
+            auto old=existing.find(path);
+            if (old!=existing.end()) {
+                if (old->second==size) ++skipped; else ++failed;
+                continue;
+            }
+            if (!size || (!movie && size>8*1024*1024)) { ++failed; continue; }
+            if (!names.count(id.application_id)) names[id.application_id]=sessions.names?albumTitle(id.application_id):"";
+            const auto& title=names.at(id.application_id);
+            std::unique_ptr<char,decltype(&curl_free)> escaped(curl_easy_escape(handle.get(),title.c_str(),title.size()),curl_free);
+            if (!escaped) throw std::bad_alloc();
+            auto url=std::string("https://192.168.137.1:17833/shots/")+path+"?name="+escaped.get();
+            constexpr u64 chunk=1024*1024;
+            u64 offset=0;
+            if (movie) {
+                auto part=existing.find(std::string(path)+"."+std::to_string(size)+".part");
+                if (part!=existing.end() && part->second<size) offset=part->second/chunk*chunk;
+            }
+            bytes.resize(movie ? chunk : size);
+            while (offset<size && !stop) {
+                // libnx movie reads require 256 KiB alignment, including the padded final read.
+                u64 used=0;
+                auto result=movie ? capsaReadMovieDataFromAlbumMovieReadStream(clip.stream,offset,bytes.data(),chunk,&used)
+                                  : capsaLoadAlbumFile(&id,&used,bytes.data(),bytes.size());
+                u64 length=std::min<u64>(size-offset,bytes.size());
+                if (R_FAILED(result) || used<length) break;
+                auto route=url;
+                if (movie) route+="&offset="+std::to_string(offset)+"&size="+std::to_string(size);
+                curl_easy_setopt(handle.get(),CURLOPT_URL,route.c_str());
+                curl_easy_setopt(handle.get(),CURLOPT_POSTFIELDSIZE,static_cast<long>(length));
+                curl_easy_setopt(handle.get(),CURLOPT_POSTFIELDS,bytes.data());
+                if (!perform()) return "相册同步 · 已新增 "+std::to_string(sent)+" 项，稍后重试";
+                if (!json::parse(body).value("saved",false)) break;
+                offset+=length;
+            }
+            if (offset==size) ++sent; else ++failed;
+        }
+    }
+    return "相册同步 · 已备份 "+std::to_string(sent+skipped)+" 项，本次新增 "+std::to_string(sent)+
+        " 项，发现录像 "+std::to_string(movies)+(failed ? " 段，部分未完成" : " 段");
+}
+#endif
 
 std::optional<Media> Media::loadHotspot(const fs::path& config) {
 #ifdef __SWITCH__
