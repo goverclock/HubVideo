@@ -1,8 +1,8 @@
 # HubVideo
 
-**Nintendo Switch · 2.2.14**　[使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可证](LICENSE)
+**Nintendo Switch · 2.3.0**　[使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可证](LICENSE)
 
-HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。它支持从 Hub 媒体接口浏览剧集、直连电脑缓存原片、断点续传和跨设备同步观看进度。也可以在 Windows 热点下离线访问电脑片库。
+HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。它支持在同一片库浏览漫画、图片和剧集、直连电脑缓存原片、断点续传和跨设备同步观看进度。也可以在 Windows 热点下离线访问电脑片库。
 
 ## 快速开始
 
@@ -59,7 +59,7 @@ c++ -std=c++17 -pthread -Itests/bluetooth -Iwiliwili/include tests/bluetooth/tes
 
 ## English
 
-HubVideo is a personal media player for Nintendo Switch. It supports original-quality offline downloads, resumable transfers, playback history and a Windows hotspot mode. Clone with `--recurse-submodules` and follow the commands above. The build produces `out/switch/HubVideo.nro`. Supply your own Hub media endpoint or pair a local hotspot. No server credentials, private keys, media or SDKs are included.
+HubVideo is a personal media player for Nintendo Switch. Browse comics alongside videos. Use Left/Right or ZL/ZR to turn pages and L/R to rotate by 90 degrees. It supports original-quality offline downloads, resumable transfers, playback history and a Windows hotspot mode. Clone with `--recurse-submodules` and follow the commands above. The build produces `out/switch/HubVideo.nro`. Supply your own Hub media endpoint or pair a local hotspot. No server credentials, private keys, media or SDKs are included.
 
 ## 来源与许可
 

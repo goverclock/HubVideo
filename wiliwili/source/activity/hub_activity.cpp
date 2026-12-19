@@ -15,6 +15,8 @@
 #include "view/recycling_grid.hpp"
 #include "view/svg_image.hpp"
 #include "view/video_view.hpp"
+#include "view/hub_reader.hpp"
+#include <map>
 
 #include <algorithm>
 #include <array>
@@ -542,14 +544,8 @@ public:
     void onContentAvailable() override {
         episodes = hub::savedCatalog(root / "catalog.json");
         loadBenchmarkResults();
-        registerAction("返回", brls::ControllerButton::BUTTON_B, [this](brls::View*) {
-            if (folder.empty()) return false;
-            autoFolder = false;
-            auto separator = folder.find_last_of('/');
-            folder = separator == std::string::npos ? "" : folder.substr(0, separator);
-            render(true);
-            return true;
-        }, false, false, brls::SOUND_BACK);
+        registerAction("", brls::BUTTON_B, [this](brls::View*) { return backFolder(); },
+                       true, false, brls::SOUND_NONE);
         registerAction("上一栏", brls::ControllerButton::BUTTON_LB, [this](brls::View*) {
             tabs->focus2LastTab();
             return true;
@@ -576,6 +572,10 @@ public:
     }
 
     void onResume() override {
+        if (reading) {
+            reading = false;
+            brls::sync([this] { render(false); });
+        }
         if (played) {
             played = false;
             timeline.reset();
@@ -622,6 +622,7 @@ private:
             auto videos = connectionRequest.get();
             if (connectionDraft->save(root / "media-api.json")) {
                 media = std::move(testedMedia);
+                directories.clear();
                 refreshProgressEndpoint();
                 episodes = std::move(videos);
                 hub::saveCatalog(root / "catalog.json", episodes);
@@ -803,7 +804,7 @@ private:
                 }
                 if (!results.empty()) {
                     std::ofstream report(directory / "cache-benchmark.txt", std::ios::trunc);
-                    report << "HubVideo 2.2.14 · " << sample.title << " · " << network << '\n';
+                    report << "HubVideo 2.3.0 · " << sample.title << " · " << network << '\n';
                     for (const auto& entry : results) report << '\n' << entry << '\n';
                 }
                 return results;
@@ -957,6 +958,7 @@ private:
             if (lastNetwork != hub::Media::networkAddress()) reload();
         }
         if (ready(catalogRequest)) {
+            directories.clear();
             try {
                 auto [selectedMedia, videos] = catalogRequest.get();
                 media = std::move(selectedMedia);
@@ -973,6 +975,15 @@ private:
             if (!played) render(false);
         }
         collectConnection();
+        if (!played && !reading && section == Section::Library) {
+            for (const auto& pair : directories) {
+                if (pair.second->done && !pair.second->displayed &&
+                    (pair.first == folder || (autoFolder && pair.first.empty()))) {
+                    render(false);
+                    break;
+                }
+            }
+        }
         if (!downloadState) {
             if (!catalogRequest.valid()) startNextDownload();
             if (!downloadState) return;
@@ -1135,10 +1146,55 @@ private:
         dialog->open();
     }
 
+    struct Directory {
+        std::atomic<bool> done{false};
+        bool failed=false, displayed=false;
+        std::vector<std::string> folders;
+        std::shared_ptr<hub::PicturePages> images=std::make_shared<hub::PicturePages>();
+    };
+    std::map<std::string,std::shared_ptr<Directory>> directories;
+    std::map<std::string,size_t> folderPosition;
+    bool reading=false;
+    Directory* listing(const std::string& path) {
+        if (!media) return nullptr;
+        auto& current=directories[path];
+        if (!current) {
+            current=std::make_shared<Directory>();
+            brls::async([result=current, source=*media, path] {
+                try {
+                    for (auto file : source.files(path)) {
+                        if (file.directory) result->folders.push_back(file.name);
+                        else if (file.size && hub::pictureName(file.name)) {
+                            if (!path.empty()) file.name=path+"/"+file.name;
+                            result->images->push_back(std::move(file));
+                        }
+                    }
+                    std::sort(result->images->begin(),result->images->end(),[](auto& a,auto& b) {
+                        return hub::pageBefore(a.name,b.name);
+                    });
+                } catch (...) { result->failed=true; }
+                result->done=true;
+            });
+        }
+        if (!current->done) return nullptr;
+        current->displayed=true;
+        return current.get();
+    }
+    bool backFolder() {
+        if (section != Section::Library) return false;
+        if (!folder.empty()) {
+            autoFolder=false;
+            folder=hub::parentFolder(folder);
+            render(true);
+        }
+        return true;
+    }
     ShelfEntry folderEntry(const std::string& name, const std::string& path) {
         ShelfEntry entry{name, "文件夹", "svg/bpx-svg-sprite-collection.svg"};
         entry.open = [this, path] {
             brls::sync([this, path] {
+                if (auto* card=dynamic_cast<HubShelfCard*>(brls::Application::getCurrentFocus()))
+                    folderPosition[folder]=card->getIndex();
                 folder = path;
                 autoFolder = false;
                 nextProgressPull = {};
@@ -1149,9 +1205,18 @@ private:
     }
 
     void render(bool focusRows) {
-        if (section == Section::Library && autoFolder) folder = hub::singleEpisodeFolder(episodes);
+        if (reading) return;
+        if (section == Section::Library && autoFolder) {
+            auto candidate=hub::singleEpisodeFolder(episodes);
+            auto* top=listing("");
+            if (media && (!top || (!top->failed && (!top->images->empty() ||
+                top->folders.size()!=1 || top->folders.front()!=candidate)))) candidate.clear();
+            folder=candidate;
+        }
         auto* current = page();
-        getContentView()->setActionAvailable(brls::ControllerButton::BUTTON_B, !folder.empty());
+        if (section==Section::Library)
+            current->registerAction("",brls::BUTTON_B,[this](brls::View*){return backFolder();},
+                                    true,false,brls::SOUND_NONE);
         current->heading->setText(folder);
         current->heading->setVisibility(folder.empty() ? brls::Visibility::GONE : brls::Visibility::VISIBLE);
         current->transfer->setText(transferMessage);
@@ -1165,23 +1230,47 @@ private:
 
         auto* grid = current->grid;
         auto* selected = dynamic_cast<HubShelfCard*>(brls::Application::getCurrentFocus());
-        const auto selectedIndex = !focusRows && selected ? selected->getIndex() : 0;
+        const auto selectedIndex = !focusRows && selected ? selected->getIndex() : folderPosition[folder];
         std::vector<ShelfEntry> entries;
         {
             const std::string prefix = folder.empty() ? "" : folder + "/";
-            std::set<std::string> directories;
+            std::set<std::string,decltype(&hub::pageBefore)> children(&hub::pageBefore);
+            auto* listingNow=listing(folder);
+            if (listingNow) children.insert(listingNow->folders.begin(),listingNow->folders.end());
             std::vector<Episode> visible;
             for (const auto& episode : episodes) {
                 if (episode.relativePath.compare(0, prefix.size(), prefix)) continue;
                 auto child = episode.relativePath.find('/', prefix.size());
                 if (child == std::string::npos) visible.push_back(episode);
-                else directories.insert(episode.relativePath.substr(prefix.size(), child - prefix.size()));
+                else children.insert(episode.relativePath.substr(prefix.size(), child - prefix.size()));
             }
             const auto videoCount = folder.empty() ? episodes.size() : visible.size();
-            current->showStatus(!notice.empty() ? notice : directories.empty() && !videoCount ? "片库为空"
-                : std::to_string(videoCount) + " 个视频");
-            for (const auto& name : directories) entries.push_back(folderEntry(name, prefix + name));
+            const auto imageCount=listingNow ? listingNow->images->size() : 0;
+            std::string status=std::to_string(videoCount)+" 个视频";
+            if (imageCount) status+=" · "+std::to_string(imageCount)+" 张图片";
+            if (!children.empty()) status+=" · "+std::to_string(children.size())+" 个文件夹";
+            if (media && !listingNow) status+=" · 正在读取目录";
+            else if (listingNow && listingNow->failed) status+=" · 图片目录读取失败，按 ZR 重试";
+            else if (!videoCount && !imageCount && children.empty()) status="目录为空";
+            current->showStatus(notice.empty() ? status : notice);
+            for (const auto& name : children) entries.push_back(folderEntry(name, prefix + name));
             for (const auto& episode : visible) entries.push_back(episodeEntry(episode));
+            for (size_t i=0;i<imageCount;++i) {
+                auto pages=listingNow->images;
+                const auto& file=pages->at(i);
+                ShelfEntry entry{file.name.substr(prefix.size()),"图片 · "+std::to_string(i+1)+" / "+
+                    std::to_string(imageCount),"hub/picture.svg"};
+                entry.open=[this,pages,i] {
+                    if (!media || reading) return;
+                    reading=true;
+                    brls::Application::pushActivity(new hub::ReaderActivity(new hub::Reader(*media,pages,i)),
+                                                    brls::TransitionAnimation::NONE);
+                };
+                entries.push_back(std::move(entry));
+            }
+            if (entries.empty() && !folder.empty())
+                entries.push_back({media && !listingNow ? "正在读取目录…" : "没有可浏览的内容",
+                                   "B 返回上级目录","svg/bpx-svg-sprite-collection.svg"});
         }
         if (selected) tabs->focusTab(static_cast<int>(section));
         grid->setDefaultCellFocus(selectedIndex);

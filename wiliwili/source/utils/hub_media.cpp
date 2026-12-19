@@ -1,4 +1,5 @@
 #include "utils/hub_media.hpp"
+#include "utils/hub_pictures.hpp"
 #include "utils/hub_peer.hpp"
 #include "utils/hub_direct_cache.hpp"
 
@@ -843,6 +844,41 @@ std::vector<SharedFile> Media::files(const std::string& path) const {
         rows.push_back({std::move(name), row.at("directory").get<bool>(), row.at("size").get<std::uintmax_t>()});
     }
     return rows;
+}
+
+std::vector<unsigned char> Media::picture(const std::string& path, std::uintmax_t size,
+                                         const std::atomic<bool>& cancel) const {
+    checkedPath(path);
+    if (!pictureName(path) || !size || size > 64ULL*1024*1024) throw std::runtime_error("图片过大或格式无效");
+    std::unique_ptr<char, decltype(&curl_free)> encoded(curl_easy_escape(nullptr, path.c_str(), path.size()), curl_free);
+    Headers headers(curl_slist_append(nullptr, ("Authorization: Bearer " + key).c_str()), curl_slist_free_all);
+    if (!encoded || !headers) throw std::runtime_error("无法建立连接");
+    auto handle = request(base + "files/content?path=" + encoded.get(), headers, localCA);
+    struct Buffer { std::vector<unsigned char> data; size_t used; const std::atomic<bool>& cancel; };
+    Buffer buffer{std::vector<unsigned char>(size), 0, cancel};
+    curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, 180L);
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_LIMIT, 512L);
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_TIME, 15L);
+    curl_easy_setopt(handle.get(), CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFODATA, &buffer);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFOFUNCTION,
+        +[](void* data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
+            return static_cast<Buffer*>(data)->cancel.load() ? 1 : 0;
+        });
+    curl_easy_setopt(handle.get(), CURLOPT_WRITEDATA, &buffer);
+    curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION,
+        +[](char* data, size_t unit, size_t count, void* opaque) -> size_t {
+            auto& b = *static_cast<Buffer*>(opaque);
+            if (b.cancel || !unit || count > (b.data.size()-b.used)/unit) return 0;
+            std::memcpy(b.data.data()+b.used, data, unit*count);
+            b.used += unit*count;
+            return unit*count;
+        });
+    auto result = curl_easy_perform(handle.get());
+    long status = 0;
+    curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status);
+    if (result != CURLE_OK || status != 200 || buffer.used != size) throw std::runtime_error("图片读取失败");
+    return std::move(buffer.data);
 }
 
 std::string Media::videoUrl(const Episode& video) const {

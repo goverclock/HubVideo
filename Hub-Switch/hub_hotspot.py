@@ -92,6 +92,16 @@ class Handler(BaseHTTPRequestHandler):
                 path = parse_qs(url.query).get("path", [""])[0]
                 self.send_json(server.files.listing(path), body)
                 return
+            if url.path == "/files/content":
+                paths = parse_qs(url.query, errors="strict").get("path", [])
+                if len(paths) != 1:
+                    self.send_error(400)
+                    return
+                file = server.files.path(paths[0])
+                if file.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"} and file.is_file():
+                    with file.open("rb") as stream:
+                        server.shared_module.stream_file(self, stream, "application/octet-stream")
+                    return
             match = re.fullmatch(r"/videos/([0-9a-f]{64})/content", url.path)
             entry = server.library.entries.get(match[1]) if match else None
             if entry:

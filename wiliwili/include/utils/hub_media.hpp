@@ -81,6 +81,8 @@ public:
     std::vector<ProgressEntry> watchProgress(const std::string& id = {}) const;
     void uploadProgress(const std::vector<ProgressEntry>& entries) const;
     std::vector<SharedFile> files(const std::string& path) const;
+    std::vector<unsigned char> picture(const std::string& path, std::uintmax_t size,
+        const std::atomic<bool>& cancel) const;
     std::string videoUrl(const Episode& video) const;
     std::string playbackOptions(int position) const;
     std::unique_ptr<MediaStream> openStream(const Episode& video, std::shared_ptr<std::atomic<bool>> cancelled,
