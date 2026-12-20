@@ -91,10 +91,10 @@ public:
         for (auto button : {brls::BUTTON_NAV_UP,brls::BUTTON_NAV_DOWN,brls::BUTTON_NAV_LEFT,brls::BUTTON_NAV_RIGHT})
             registerAction("",button,[](brls::View*){return true;},true,true,brls::SOUND_NONE);
         for (int dir : {-1,1}) {
-            registerAction("",dir<0?brls::BUTTON_LT:brls::BUTTON_RT,[this,dir](brls::View*){
+            registerAction("",dir<0?brls::BUTTON_LB:brls::BUTTON_RB,[this,dir](brls::View*){
                 viewport.zoom(dir); hint(); return true;
             },true,true,brls::SOUND_NONE);
-            registerAction("",dir<0?brls::BUTTON_LB:brls::BUTTON_RB,[this,dir](brls::View*){
+            registerAction("",dir<0?brls::BUTTON_LT:brls::BUTTON_RT,[this,dir](brls::View*){
                 viewport.rotate(dir); hint(); return true;
             },true,false,brls::SOUND_NONE);
         }
@@ -129,7 +129,7 @@ public:
         if (job || failed || brls::getCPUTimeUsec()<hintUntil) {
             std::string text=std::to_string(index+1)+" / "+std::to_string(pages->size());
             text+=failed ? "    图片读取失败 · A 重试" : job ? "    正在读取…" :
-                "    "+std::to_string(viewport.percent())+"%    ← → 翻页    ZL / ZR 缩放    摇杆移动    L / R 旋转";
+                "    "+std::to_string(viewport.percent())+"%    ← → 翻页    L / R 缩放    摇杆移动    ZL / ZR 旋转";
             float cx=x+width/2,cy=y+height-46;
             nvgFontFaceId(vg,brls::Application::getDefaultFont());nvgFontSize(vg,19);
             nvgTextAlign(vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
