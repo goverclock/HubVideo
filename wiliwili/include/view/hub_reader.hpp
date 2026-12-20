@@ -48,7 +48,9 @@ class Reader : public brls::Box {
     std::shared_ptr<const PicturePages> pages;
     std::shared_ptr<Job> job;
     size_t index;
-    int turns=0,texture=0,iw=0,ih=0;
+    PictureViewport viewport;
+    uint64_t lastFrame=0;
+    int texture=0,iw=0,ih=0;
     bool failed=false;
     uint64_t hintUntil=0;
     void hint(){hintUntil=brls::getCPUTimeUsec()+1800000;}
@@ -59,6 +61,8 @@ class Reader : public brls::Box {
     }
     void load() {
         clear();
+        viewport.reset();
+        lastFrame=0;
         failed=false;
         job=std::make_shared<Job>();
         brls::async([task=job, source=media, file=pages->at(index)] {
@@ -82,12 +86,18 @@ public:
         setFocusable(true);
         setHideHighlight(true);
         setHideClickAnimation(true);
-        for (auto button : {brls::BUTTON_LEFT,brls::BUTTON_LT})
-            registerAction("",button,[this](brls::View*){return turnPage(-1);},true,false,brls::SOUND_NONE);
-        for (auto button : {brls::BUTTON_RIGHT,brls::BUTTON_RT})
-            registerAction("",button,[this](brls::View*){return turnPage(1);},true,false,brls::SOUND_NONE);
-        registerAction("",brls::BUTTON_LB,[this](brls::View*){turns=(turns+3)%4;hint();return true;},true,false,brls::SOUND_NONE);
-        registerAction("",brls::BUTTON_RB,[this](brls::View*){turns=(turns+1)%4;hint();return true;},true,false,brls::SOUND_NONE);
+        registerAction("",brls::BUTTON_LEFT,[this](brls::View*){return turnPage(-1);},true,false,brls::SOUND_NONE);
+        registerAction("",brls::BUTTON_RIGHT,[this](brls::View*){return turnPage(1);},true,false,brls::SOUND_NONE);
+        for (auto button : {brls::BUTTON_NAV_UP,brls::BUTTON_NAV_DOWN,brls::BUTTON_NAV_LEFT,brls::BUTTON_NAV_RIGHT})
+            registerAction("",button,[](brls::View*){return true;},true,true,brls::SOUND_NONE);
+        for (int dir : {-1,1}) {
+            registerAction("",dir<0?brls::BUTTON_LT:brls::BUTTON_RT,[this,dir](brls::View*){
+                viewport.zoom(dir); hint(); return true;
+            },true,true,brls::SOUND_NONE);
+            registerAction("",dir<0?brls::BUTTON_LB:brls::BUTTON_RB,[this,dir](brls::View*){
+                viewport.rotate(dir); hint(); return true;
+            },true,false,brls::SOUND_NONE);
+        }
         registerAction("",brls::BUTTON_A,[this](brls::View*){if(failed) load(); else hint();return true;},true);
         registerAction("",brls::BUTTON_B,[](brls::View*) {
             brls::Application::popActivity(brls::TransitionAnimation::NONE);
@@ -106,15 +116,20 @@ public:
         nvgSave(vg);
         nvgBeginPath(vg);nvgRect(vg,x,y,width,height);nvgFillColor(vg,nvgRGB(9,10,13));nvgFill(vg);
         if (texture>0) {
-            float scale=pictureFit(width,height,iw,ih,turns);
-            float w=iw*scale,h=ih*scale;
-            nvgSave(vg);nvgTranslate(vg,x+width/2,y+height/2);nvgRotate(vg,turns*1.570796327f);
+            auto now=brls::getCPUTimeUsec();
+            const auto& axes=brls::Application::getControllerState().axes;
+            auto frame=viewport.frame(width,height,iw,ih,lastFrame ? (now-lastFrame)*1e-6f : 0.f,
+                axes[brls::LEFT_X],axes[brls::LEFT_Y],axes[brls::RIGHT_X],axes[brls::RIGHT_Y]);
+            lastFrame=now;
+            float w=frame.width,h=frame.height;
+            nvgSave(vg);nvgTranslate(vg,x+width/2+frame.x,y+height/2+frame.y);nvgRotate(vg,viewport.turns*1.570796327f);
             auto paint=nvgImagePattern(vg,-w/2,-h/2,w,h,0,texture,1);
             nvgBeginPath(vg);nvgRect(vg,-w/2,-h/2,w,h);nvgFillPaint(vg,paint);nvgFill(vg);nvgRestore(vg);
         }
         if (job || failed || brls::getCPUTimeUsec()<hintUntil) {
             std::string text=std::to_string(index+1)+" / "+std::to_string(pages->size());
-            text+=failed ? "    图片读取失败 · A 重试" : job ? "    正在读取…" : "    ← → 翻页    L / R 旋转";
+            text+=failed ? "    图片读取失败 · A 重试" : job ? "    正在读取…" :
+                "    "+std::to_string(viewport.percent())+"%    ← → 翻页    ZL / ZR 缩放    摇杆移动    L / R 旋转";
             float cx=x+width/2,cy=y+height-46;
             nvgFontFaceId(vg,brls::Application::getDefaultFont());nvgFontSize(vg,19);
             nvgTextAlign(vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
