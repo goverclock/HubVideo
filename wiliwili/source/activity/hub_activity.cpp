@@ -157,6 +157,12 @@ public:
                 if (std::chrono::steady_clock::now() - writtenAt >= std::chrono::seconds(15)) save();
             } else if (event == MPV_PAUSE) {
                 save();
+            } else if ((event == END_OF_FILE || event == MPV_FILE_ERROR) && !source && episode.source.empty()) {
+                save();
+                video->hideLoading();
+                video->showOSD(false);
+                video->setCenterHintText(loaded ? "已到缓存边界，联网后可继续缓存" : "缺少播放所需的数据，请联网继续缓存");
+                video->showCenterHint();
             } else if (event == END_OF_FILE && loaded && duration > 0 && position >= duration - 2) {
                 finished = true;
                 save();
@@ -170,9 +176,9 @@ public:
         auto progress = history->get(episode.id);
         writtenAt = std::chrono::steady_clock::now();
         const auto position = restart ? 0 : progress.resumePosition();
-        if (source) {
+        if (episode.source.empty()) {
 #ifndef MPV_BUNDLE_DLL
-            stream = hub::openPlayerStream(*source, episode, cache, download);
+            stream = hub::openPlayerStream(source, episode, cache, download);
             player.setUrl(stream->uri, "cache=yes,cache-pause-initial=no,demuxer-max-bytes=16MiB,start="
                 + std::to_string(position));
 #else
@@ -991,7 +997,7 @@ private:
                 auto local = hub::localLibrary(root / "media");
                 episodes = hub::savedCatalog(root / "catalog.json");
                 episodes.insert(episodes.end(), local.begin(), local.end());
-                notice = "无法连接片库。已缓存的原片仍可播放。";
+                notice = "片库离线 · 可播放已缓存的片段";
             }
             if (!played) render(false);
         }
@@ -1336,14 +1342,23 @@ private:
         std::optional<hub::Media> source;
         if (cached(episode)) selected.source = cachePath(episode).u8string();
         if (selected.source.empty()) source = media;
+        auto activeDownload = downloading.id == episode.id ? downloadState : nullptr;
         if (selected.source.empty() && !source) {
-            brls::Application::notify("请连接片库或选择已缓存的视频");
-            return;
+#ifndef MPV_BUNDLE_DLL
+            if (hub::remoteId(episode.id) && (activeDownload
+                ? activeCacheBytes > activeDownload->tailBytes.load()
+                : hub::cachedBodySize(cachePath(episode), episode.size) != 0)) {
+                brls::Application::notify("离线播放 · 仅限已缓存片段");
+            } else
+#endif
+            {
+                brls::Application::notify("本机没有可播放的缓存，请连接片库");
+                return;
+            }
         }
         auto server = progressMedia && hub::remoteId(episode.id) ? progressMedia->serverUrl() : std::string{};
         played = true;
-        auto activeDownload = downloading.id == episode.id ? downloadState : nullptr;
-        const bool local = !source;
+        const bool local = !selected.source.empty();
         auto* playback = new HubPlayback(std::move(selected), history, restart, std::move(source),
             cachePath(episode), activeDownload, std::move(server));
         playingId = episode.id;

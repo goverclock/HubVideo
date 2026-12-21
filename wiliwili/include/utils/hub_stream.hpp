@@ -8,7 +8,7 @@
 namespace hub {
 
 struct StreamInput {
-    Media media;
+    std::optional<Media> media;
     Episode episode;
     std::string uri;
     std::shared_ptr<std::atomic<bool>> cancelled;
@@ -16,7 +16,7 @@ struct StreamInput {
     std::shared_ptr<Download> download;
 };
 
-std::shared_ptr<StreamInput> openPlayerStream(Media media, Episode episode,
+std::shared_ptr<StreamInput> openPlayerStream(std::optional<Media> media, Episode episode,
     std::filesystem::path cache, std::shared_ptr<Download> download);
 int registerStream(mpv_handle* player);
 

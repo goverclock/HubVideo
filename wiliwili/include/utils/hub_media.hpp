@@ -58,6 +58,9 @@ private:
 
 class MediaStream {
 public:
+    static std::unique_ptr<MediaStream> fromCache(const Episode& video,
+        std::shared_ptr<std::atomic<bool>> cancelled, std::filesystem::path cache,
+        std::shared_ptr<Download> download);
     ~MediaStream();
     std::int64_t read(char* destination, std::uint64_t length);
     std::int64_t seek(std::int64_t offset);

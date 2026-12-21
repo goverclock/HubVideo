@@ -19,7 +19,9 @@ int openHubStream(void*, char* uri, mpv_stream_cb_info* info) {
             source = pending.lock();
         }
         if (!source || source->uri != uri || *source->cancelled) return MPV_ERROR_LOADING_FAILED;
-        auto stream = source->media.openStream(source->episode, source->cancelled, source->cache, source->download);
+        auto stream = source->media
+            ? source->media->openStream(source->episode, source->cancelled, source->cache, source->download)
+            : MediaStream::fromCache(source->episode, source->cancelled, source->cache, source->download);
         info->cookie = stream.release();
         info->read_fn = [](void* cookie, char* buffer, std::uint64_t length) -> std::int64_t {
             try {
@@ -42,7 +44,7 @@ int openHubStream(void*, char* uri, mpv_stream_cb_info* info) {
 
 }
 
-std::shared_ptr<StreamInput> openPlayerStream(Media media, Episode episode,
+std::shared_ptr<StreamInput> openPlayerStream(std::optional<Media> media, Episode episode,
     std::filesystem::path cache, std::shared_ptr<Download> download) {
     std::lock_guard<std::mutex> guard(streamMutex);
     auto url = "hubmedia://" + std::to_string(++streamNumber) + episode.extension();

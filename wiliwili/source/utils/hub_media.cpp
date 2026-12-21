@@ -465,6 +465,14 @@ void fetchTail(CURL* handle, Download& state, const fs::path& target, std::uintm
 }
 
 struct MediaStream::State {
+    State(std::uint64_t length, std::shared_ptr<std::atomic<bool>> cancelled, fs::path cache,
+          std::shared_ptr<Download> download)
+        : length(length), cancelled(std::move(cancelled)), cache(std::move(cache)), download(std::move(download)),
+          headers(nullptr, curl_slist_free_all), easy(nullptr, curl_easy_cleanup), multi(nullptr, curl_multi_cleanup),
+          peer({}, {}), hotspot(false) {
+        if (this->download) this->download->playbackActive = true;
+    }
+
     State(const std::string& url, const std::string& key, std::uint64_t length,
         std::shared_ptr<std::atomic<bool>> cancelled, fs::path cache, std::shared_ptr<Download> download,
         const std::string& id, const std::string& localCA, MediaPeer::Signal signaling)
@@ -620,6 +628,14 @@ struct MediaStream::State {
 MediaStream::MediaStream(std::unique_ptr<State> data) : state(std::move(data)) {}
 MediaStream::~MediaStream() = default;
 
+std::unique_ptr<MediaStream> MediaStream::fromCache(const Episode& video,
+    std::shared_ptr<std::atomic<bool>> cancelled, fs::path cache, std::shared_ptr<Download> download) {
+    if (!cancelled || cache.empty() || !video.size || video.size > std::numeric_limits<std::int64_t>::max())
+        throw std::runtime_error("Invalid offline stream");
+    auto state = std::make_unique<State>(video.size, std::move(cancelled), std::move(cache), std::move(download));
+    return std::unique_ptr<MediaStream>(new MediaStream(std::move(state)));
+}
+
 std::int64_t MediaStream::read(char* destination, std::uint64_t length) {
     if (*state->cancelled) return -1;
     if (state->position == state->length || length == 0) return 0;
@@ -629,6 +645,8 @@ std::int64_t MediaStream::read(char* destination, std::uint64_t length) {
         state->position += cached;
         return cached;
     }
+    // Offline gaps are EOF for this read. Keep the original size so the demuxer can seek to the tail.
+    if (!state->easy) return 0;
     if (!state->available) {
         if (!state->pump()) {
             state->detach();
@@ -647,7 +665,7 @@ std::int64_t MediaStream::read(char* destination, std::uint64_t length) {
 std::int64_t MediaStream::seek(std::int64_t offset) {
     if (*state->cancelled || offset < 0 || static_cast<std::uint64_t>(offset) > state->length) return -1;
     auto position = static_cast<std::uint64_t>(offset);
-    if (position >= state->position && position - state->position <= state->available) {
+    if (state->easy && position >= state->position && position - state->position <= state->available) {
         state->discard(static_cast<std::size_t>(position - state->position));
     } else {
         state->detach();
