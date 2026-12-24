@@ -249,12 +249,7 @@ private:
     bool finished = false;
 };
 
-enum class Section { Library, Album, Connection, Count };
-
-class ShelfTab : public AutoSidebarItem {
-public:
-    brls::View* getDefaultFocus() override { return nullptr; }
-};
+enum class Section { Library, Connection };
 
 void editConnectionValue(const std::string& title, const std::string& initial, bool secret,
     const std::function<void(std::string)>& setValue) {
@@ -433,32 +428,19 @@ class HubShelfPage : public AttachedView {
 public:
     explicit HubShelfPage(Section section) {
         auto theme = brls::Application::getTheme();
-        setHideHighlight(true);
         setAxis(brls::Axis::COLUMN);
         auto* context = new brls::Box(brls::Axis::ROW);
         context->setAlignItems(brls::AlignItems::CENTER);
         context->setPadding(12, 34, 7, 34);
         heading = hubLabel("", 24);
         heading->setSingleLine(true);
-        heading->setShrink(1);
         heading->setMarginRight(14);
         context->addView(heading);
         status = hubLabel("", 17);
         status->setSingleLine(true);
-        status->setShrink(1);
         status->setTextColor(theme["font/grey"]);
         status->setVisibility(brls::Visibility::GONE);
         context->addView(status);
-        if (section==Section::Library) {
-            auto* space=new brls::Box();
-            space->setGrow(1);
-            context->addView(space);
-            albumSummary=hubLabel("",17);
-            albumSummary->setSingleLine(true);
-            albumSummary->setMarginLeft(12);
-            albumSummary->setTextColor(theme["color/bilibili"]);
-            context->addView(albumSummary);
-        }
         addView(context);
 
         transfer = hubLabel("", 16);
@@ -467,48 +449,6 @@ public:
         transfer->setTextColor(theme["font/grey"]);
         transfer->setVisibility(brls::Visibility::GONE);
         addView(transfer);
-
-        if (section==Section::Album) {
-            setFocusable(true);
-            auto* panel=new brls::Box(brls::Axis::COLUMN);
-            panel->setGrow(1);
-            panel->setHeight(0);
-            panel->setPadding(4,34,12,34);
-            auto* track=new brls::Box(brls::Axis::ROW);
-            track->setHeight(5);
-            track->setBackgroundColor(theme["color/line"]);
-            track->setMarginBottom(12);
-            albumBar=new brls::Box();
-            albumBar->setBackgroundColor(theme["color/bilibili"]);
-            albumBar->setWidthPercentage(0);
-            track->addView(albumBar);
-            panel->addView(track);
-            const char* labels[]={"系统相册","存储位置","本轮结果","上传数据","当前任务"};
-            for (size_t i=0;i<albumRows.size();++i) {
-                auto* line=new brls::Box(brls::Axis::ROW);
-                line->setAlignItems(brls::AlignItems::CENTER);
-                line->setBackgroundColor(theme["color/grey_1"]);
-                line->setCornerRadius(8);
-                line->setHeight(0);
-                line->setGrow(1);
-                line->setMarginBottom(8);
-                line->setPadding(0,20,0,20);
-                auto* title=hubLabel(labels[i],21);
-                title->setWidth(184);
-                line->addView(title);
-                auto* value=albumRows[i]=hubLabel("",19);
-                value->setSingleLine(true);
-                value->setWidth(0);
-                value->setGrow(1);
-                line->addView(value);
-                panel->addView(line);
-            }
-            auto* footer=hubLabel("HubShare / SwitchGallery     ·     每轮结束 1 分钟后再检查     ·     ZR 立即同步",16);
-            footer->setTextColor(theme["font/grey"]);
-            panel->addView(footer);
-            addView(panel);
-            return;
-        }
 
         if (section == Section::Connection) {
             auto* fields = new brls::Box(brls::Axis::COLUMN);
@@ -538,16 +478,10 @@ public:
     }
 
     brls::View* getDefaultFocus() override {
-        if (parking || albumBar) return this;
         if (connectionCards.front()) return connectionCards.front();
-        if (grid) if (auto* cell=grid->getDefaultFocus()) return cell;
-        return this;
+        return AttachedView::getDefaultFocus();
     }
 
-    bool parking=false;
-    brls::Label* albumSummary=nullptr;
-    brls::Box* albumBar=nullptr;
-    std::array<brls::Label*,5> albumRows{};
     void showStatus(const std::string& message) {
         status->setText(message);
         status->setVisibility(message.empty() ? brls::Visibility::GONE : brls::Visibility::VISIBLE);
@@ -594,7 +528,6 @@ public:
         tabs->getSidebar()->setHeight(68);
         tabs->setItemActiveTextColor(brls::Application::getTheme()["color/bilibili"]);
         addSection("我的片库", Section::Library);
-        addSection("相册同步", Section::Album);
         addSection("连接设置", Section::Connection);
         tabs->setTabChangedAction([this](size_t index) {
             section = static_cast<Section>(index);
@@ -608,7 +541,7 @@ public:
                 }
                 if (!connectionDraft) connectionDraft.emplace();
             }
-            render(true);
+            render(false);
         });
 
         auto* frame = new brls::AppletFrame(tabs);
@@ -624,20 +557,24 @@ public:
         registerAction("", brls::BUTTON_B, [this](brls::View*) { return backFolder(); },
                        true, false, brls::SOUND_NONE);
         registerAction("上一栏", brls::ControllerButton::BUTTON_LB, [this](brls::View*) {
-            switchSection(-1);
+            tabs->focus2LastTab();
             return true;
         }, false, false, brls::SOUND_CLICK);
         registerAction("下一栏", brls::ControllerButton::BUTTON_RB, [this](brls::View*) {
-            switchSection(1);
+            tabs->focus2NextTab();
             return true;
         }, false, false, brls::SOUND_CLICK);
         registerAction("刷新片库", brls::ControllerButton::BUTTON_RT, [this](brls::View*) {
-            if (section == Section::Connection) return false;
-            nextScreenshots = {};
-            if (section==Section::Album) {
+            if (section == Section::Connection) {
                 if (screenshots.valid()) brls::Application::notify("相册同步正在进行");
-                else collectScreenshots();
-            } else reload();
+                else {
+                    nextScreenshots = {};
+                    collectScreenshots();
+                }
+                return true;
+            }
+            nextScreenshots = {};
+            reload();
             return true;
         }, true, false, brls::SOUND_CLICK);
         registerAction("退出", brls::ControllerButton::BUTTON_START, [this](brls::View*) {
@@ -666,14 +603,8 @@ public:
     }
 
 private:
-    void switchSection(int step) {
-        constexpr int count=static_cast<int>(Section::Count);
-        tabs->selectContent((static_cast<int>(section)+step+count)%count);
-    }
-
     void addSection(const std::string& name, Section target) {
-        auto* tab = new ShelfTab();
-        tab->setFocusable(false);
+        auto* tab = new AutoSidebarItem();
         tab->setTabStyle(AutoTabBarStyle::ACCENT);
         tab->setLabel(name);
         tabs->addTab(tab, [target] { return new HubShelfPage(target); });
@@ -1029,31 +960,16 @@ private:
     }
 
 
-    void updateAlbumView() {
-        if (played || reading || section==Section::Connection) return;
-        auto* current=page();
-        if (!current) return;
+    void showConnectionStatus() {
         const auto& p=albumDisplay;
-        auto message=screenshots.valid() ? "相册同步 · "+p.phase : screenshotStatus;
-        if (current->albumSummary) {
-            current->albumSummary->setText(message);
-            return;
+        auto text=screenshots.valid() ? "相册同步 · "+p.phase : screenshotStatus;
+        if (p.total()) {
+            text+=fmt::format("   已备份 {}/{}",p.sent+p.skipped,p.total());
+            if (p.failed) text+=fmt::format("   失败 {}",p.failed);
+            if (screenshots.valid() && !p.detail.empty()) text+="   "+albumRate;
         }
-        if (!current->albumBar) return;
-        current->showStatus(message+(p.total() ? fmt::format("      已备份 {} / {} 项",p.sent+p.skipped,p.total()) : ""));
-        current->albumBar->setWidthPercentage(p.percent());
-        auto& rows=current->albumRows;
-        if (!p.total() && p.phase!="正在比对文件") {
-            for (size_t i=0;i<4;i++) rows[i]->setText("—");
-            rows[4]->setText(screenshots.valid() ? p.phase : screenshotStatus);
-            return;
-        }
-        rows[0]->setText(fmt::format("截图 {} 张     录像 {} 段",p.photos,p.movies));
-        rows[1]->setText(fmt::format("机身 {} 项     SD 卡 {} 项",p.internal,p.sd));
-        rows[2]->setText(fmt::format("新增 {}     已有 {}     失败 {}     待处理 {}",p.sent,p.skipped,p.failed,p.total()-p.done()));
-        rows[3]->setText(fmt::format("{:.2f} MB     {}",p.bytes/1000000.0,albumRate));
-        rows[4]->setText(!p.detail.empty() ? p.detail : p.scanErrors ? "部分存储无法读取，请检查 SD 卡" :
-            p.failed ? "文件读取或写入失败，请检查剩余空间及同名文件" : screenshots.valid() ? p.phase : screenshotStatus);
+        if (!connectionMessage.empty()) text+="     |     "+connectionMessage;
+        page()->showStatus(text);
     }
 
     void collectScreenshots() {
@@ -1097,7 +1013,7 @@ private:
             albumRate=albumSpeed.sample(albumDisplay.bytes);
             changed=true;
         }
-        if (changed) updateAlbumView();
+        if (changed && !played && !reading && section==Section::Connection) showConnectionStatus();
 #endif
     }
 
@@ -1374,16 +1290,15 @@ private:
             folder=candidate;
         }
         auto* current = page();
-        current->registerAction("",brls::BUTTON_B,[this](brls::View*){return section!=Section::Library || backFolder();},
+        if (section==Section::Library)
+            current->registerAction("",brls::BUTTON_B,[this](brls::View*){return backFolder();},
                                     true,false,brls::SOUND_NONE);
         current->heading->setText(folder);
         current->heading->setVisibility(folder.empty() ? brls::Visibility::GONE : brls::Visibility::VISIBLE);
         current->transfer->setText(transferMessage);
         current->transfer->setVisibility(transferMessage.empty() ? brls::Visibility::GONE : brls::Visibility::VISIBLE);
-        updateAlbumView();
-        if (section==Section::Album) return;
         if (section == Section::Connection) {
-            current->showStatus(connectionMessage);
+            showConnectionStatus();
             const auto entries = connectionEntries();
             for (size_t i = 0; i < entries.size(); ++i) current->connectionCards[i]->bind(entries[i]);
             return;
@@ -1429,18 +1344,14 @@ private:
                 };
                 entries.push_back(std::move(entry));
             }
-            if (entries.empty())
+            if (entries.empty() && !folder.empty())
                 entries.push_back({media && !listingNow ? "正在读取目录…" : "没有可浏览的内容",
-                                   folder.empty() ? "ZR 刷新片库" : "B 返回上级目录","svg/bpx-svg-sprite-collection.svg"});
+                                   "B 返回上级目录","svg/bpx-svg-sprite-collection.svg"});
         }
-        if (selected || brls::Application::getCurrentFocus()==current) {
-            current->parking=true;
-            brls::Application::giveFocus(current);
-            current->parking=false;
-        }
+        if (selected) tabs->focusTab(static_cast<int>(section));
         grid->setDefaultCellFocus(selectedIndex);
         grid->setDataSource(new HubShelfGrid(std::move(entries)));
-        if ((focusRows || selected || brls::Application::getCurrentFocus()==current) && grid->getDefaultFocus())
+        if ((focusRows || selected) && grid->getDefaultFocus())
             brls::Application::giveFocus(grid->getDefaultFocus());
     }
 

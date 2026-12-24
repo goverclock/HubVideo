@@ -166,7 +166,6 @@ public:
     ~AutoTabFrame() override;
 
     void setTabAttachedView(brls::View* newContent);
-    void selectContent(size_t index);
 
     void setDefaultTabIndex(size_t index);
 

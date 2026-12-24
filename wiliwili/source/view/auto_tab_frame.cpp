@@ -187,18 +187,6 @@ void AutoTabFrame::addTab(AutoSidebarItem* tab, TabViewCreator creator) {
     }
 }
 
-void AutoTabFrame::selectContent(size_t index) {
-    if (index >= sidebar->getChildren().size()) return;
-    auto* tab = getItem(index);
-    auto* content = tab->getAttachedView();
-    if (!content) content = tab->createAttachedView();
-    if (content == getActiveTab()) return;
-    group.setActive(tab);
-    setTabAttachedView(content);
-    if (tabChangedAction) tabChangedAction(index);
-    brls::Application::giveFocus(content);
-}
-
 void AutoTabFrame::focusTab(int position) { brls::Application::giveFocus(this->getItem(position)); }
 
 void AutoTabFrame::focus2NextTab() {
