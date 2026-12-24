@@ -4,12 +4,22 @@
 #include "utils/hub_timeline.hpp"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 
 namespace hub {
 
-std::string syncScreenshots(const std::filesystem::path& root, std::atomic<bool>& stop);
+struct AlbumProgress {
+    unsigned photos=0, movies=0, internal=0, sd=0, sent=0, skipped=0, failed=0, scanErrors=0;
+    std::uint64_t bytes=0;
+    std::string phase="正在查找电脑", detail;
+    unsigned total() const { return photos+movies; }
+    unsigned done() const { return sent+skipped+failed; }
+    unsigned percent() const { return total() ? (sent+skipped)*100/total() : 0; }
+};
+std::string syncScreenshots(const std::filesystem::path& root, std::atomic<bool>& stop,
+                            std::function<void(const AlbumProgress&)> report);
 
 class PartialCache;
 enum class CacheBenchmark { Single, Pair, Relay, Hotspot };

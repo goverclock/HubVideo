@@ -786,13 +786,17 @@ std::string albumTitle(u64 id) {
 }
 }
 
-std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
+std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop,
+                            std::function<void(const AlbumProgress&)> report) {
+    AlbumProgress progress;
     // Discovery contains no credentials. The TLS identity stays fixed at the paired certificate's SAN.
     auto ca=(root/"hotspot-ca.pem").u8string();
     std::ifstream pairing(root/"hotspot.json");
     if (!pairing || !fs::is_regular_file(ca)) return "相册同步 · 未配对电脑";
     auto host=screenshotHost();
     if (host.empty() || stop) return "相册同步 · 等待局域网电脑";
+    progress.phase="正在核对电脑备份";
+    report(progress);
     auto key=json::parse(pairing).at("api_key").get<std::string>();
     Media::fromSettings({"https://192.168.137.1:17833/",key});
     Headers headers(curl_slist_append(nullptr,("Authorization: Bearer "+key).c_str()),curl_slist_free_all);
@@ -826,20 +830,37 @@ std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
         ~Sessions(){ if (names) nsExit(); capsaExit(); }
     } sessions;
     std::map<u64,std::string> names;
-    unsigned sent=0, skipped=0, failed=0, movies=0;
+    progress.phase="正在扫描系统相册";
+    report(progress);
+    auto& sent=progress.sent;
+    auto& skipped=progress.skipped;
+    auto& failed=progress.failed;
+    std::vector<CapsAlbumEntry> album;
     std::vector<unsigned char> bytes;
     for (auto storage : {CapsAlbumStorage_Nand,CapsAlbumStorage_Sd}) {
         u64 count=0,actual=0;
-        if (R_FAILED(capsaGetAlbumFileCount(storage,&count)) || count>100000) { ++failed; continue; }
+        if (R_FAILED(capsaGetAlbumFileCount(storage,&count)) || count>100000) { ++progress.scanErrors; continue; }
         if (!count) continue;
         std::vector<CapsAlbumEntry> files(count);
-        if (R_FAILED(capsaGetAlbumFileList(storage,&actual,files.data(),count)) || actual>count) { ++failed; continue; }
+        if (R_FAILED(capsaGetAlbumFileList(storage,&actual,files.data(),count)) || actual>count) { ++progress.scanErrors; continue; }
         files.resize(actual);
         for (const auto& item:files) {
             if (stop) return {};
             const auto& id=item.file_id;
             const bool movie=id.content==CapsContentType_Movie || id.content==CapsContentType_ExtraMovie;
             if (!movie && id.content!=CapsContentType_Screenshot) continue;
+            ++(movie ? progress.movies : progress.photos);
+            ++(storage==CapsAlbumStorage_Nand ? progress.internal : progress.sd);
+            album.push_back(item);
+        }
+    }
+    progress.phase="正在比对文件";
+    report(progress);
+    for (const auto& item:album) {
+            if (stop) return {};
+            const auto& id=item.file_id;
+            const bool movie=id.content!=CapsContentType_Screenshot;
+            if (progress.done()%16==0) report(progress);
             const auto& d=id.datetime;
             char path[90];
             snprintf(path,sizeof(path),"%016llX/%04u%02u%02u-%02u%02u%02u-%03u-%u%s",
@@ -852,7 +873,6 @@ std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
             } clip;
             u64 size=item.size;
             if (movie) {
-                ++movies;
                 clip.open=R_SUCCEEDED(capsaOpenAlbumMovieStream(&clip.stream,&id));
                 if (!clip.open || R_FAILED(capsaGetAlbumMovieStreamSize(clip.stream,&size)) || !size) {
                     ++failed;
@@ -867,6 +887,9 @@ std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
             if (!size || (!movie && size>8*1024*1024)) { ++failed; continue; }
             if (!names.count(id.application_id)) names[id.application_id]=sessions.names?albumTitle(id.application_id):"";
             const auto& title=names.at(id.application_id);
+            progress.phase=movie ? "正在上传录像" : "正在上传截图";
+            progress.detail=(title.empty() ? std::string(path,16) : title)+" · "+(path+17);
+            report(progress);
             std::unique_ptr<char,decltype(&curl_free)> escaped(curl_easy_escape(handle.get(),title.c_str(),title.size()),curl_free);
             if (!escaped) throw std::bad_alloc();
             auto url=std::string("https://192.168.137.1:17833/shots/")+path+"?name="+escaped.get();
@@ -889,15 +912,24 @@ std::string syncScreenshots(const fs::path& root, std::atomic<bool>& stop) {
                 curl_easy_setopt(handle.get(),CURLOPT_URL,route.c_str());
                 curl_easy_setopt(handle.get(),CURLOPT_POSTFIELDSIZE,static_cast<long>(length));
                 curl_easy_setopt(handle.get(),CURLOPT_POSTFIELDS,bytes.data());
-                if (!perform()) return "相册同步 · 已新增 "+std::to_string(sent)+" 项，稍后重试";
+                if (!perform()) { ++failed; report(progress); return "相册同步 · 传输中断，稍后重试"; }
                 if (!json::parse(body).value("saved",false)) break;
                 offset+=length;
+                progress.bytes+=length;
+                if (movie) {
+                    progress.phase="正在上传录像 "+std::to_string(offset*100/size)+"%";
+                    report(progress);
+                }
             }
             if (offset==size) ++sent; else ++failed;
-        }
+            progress.phase="正在比对文件";
+            progress.detail.clear();
+            report(progress);
     }
-    return "相册同步 · 已备份 "+std::to_string(sent+skipped)+" 项，本次新增 "+std::to_string(sent)+
-        " 项，发现录像 "+std::to_string(movies)+(failed ? " 段，部分未完成" : " 段");
+    report(progress);
+    if (progress.scanErrors) return "相册同步 · 存储扫描不完整";
+    if (failed) return "相册同步 · 部分文件未备份";
+    return sent ? "相册同步 · 新增 "+std::to_string(sent)+" 项" : "相册同步 · 已是最新";
 }
 #endif
 
