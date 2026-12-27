@@ -1,0 +1,8 @@
+media.example.com {
+    handle /media-api/v1/* {
+        reverse_proxy 127.0.0.1:17834
+    }
+    handle {
+        respond 404
+    }
+}

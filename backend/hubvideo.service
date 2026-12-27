@@ -1,0 +1,21 @@
+[Unit]
+Description=HubVideo media server
+After=network.target
+
+[Service]
+User=hubvideo
+Group=hubvideo
+WorkingDirectory=/opt/HubVideo
+ExecStart=/opt/HubVideo/backend/.venv/bin/python -B backend/server.py --state /var/lib/hubvideo serve --library /srv/hubvideo
+Restart=on-failure
+RestartSec=10
+UMask=0077
+StateDirectory=hubvideo
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

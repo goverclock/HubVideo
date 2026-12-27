@@ -1,17 +1,32 @@
 # HubVideo
 
-**Nintendo Switch · 2.5.1**　[使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可证](LICENSE)
+**Nintendo Switch · 2.5.1**　[前后端部署指南](backend/README.md) · [使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可证](LICENSE)
 
 HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。它支持在同一片库浏览漫画、图片和剧集、直连电脑缓存原片、断点续传和跨设备同步观看进度。还可在 Windows 热点下离线访问电脑片库，并将截图和录像按游戏自动备份到[电脑相册](HUB.md#switch-相册自动备份)。
 
+## 运行截图
+
+![HubVideo 播放《潮汐之间》，控制栏显示播放进度、音量和倍速](docs/images/hubvideo-player.png)
+
+播放时拨动左摇杆或轻触屏幕调出控制栏。按 **A** 暂停或继续，按 **L / R** 快退或快进。
+
+| 我的片库 | 连接设置 |
+| :--- | :--- |
+| [![片库中第 5 集已看到 00:17，前四集已看完](docs/images/hubvideo-library.png)](docs/images/hubvideo-library.png) | [![连接设置中的媒体接口、缓存测速和蓝牙音频选项](docs/images/hubvideo-connection.png)](docs/images/hubvideo-connection.png) |
+| 选中看过一部分的剧集，按 **A** 从上次位置回退 5 秒续播，按 **Y** 从头播放。 | 填写接口地址和媒体密钥后选择「测试并保存」。按 **ZR** 检查相册备份。 |
+
+以上画面截自 Switch 模拟器中运行的 HubVideo 2.5.1，使用示例片库。点击图片可查看原图。
+
 ## 快速开始
 
-1. 使用带子模块的克隆命令获取源码。GitHub 的源码 ZIP 不含外部子模块。
-2. 按下方说明构建 `HubVideo.nro`，复制到 SD 卡的 `switch/HubVideo/`，通过完整应用模式启动。
-3. 在「连接设置」输入自己的 HTTPS 媒体接口和密钥。也可按[热点直传说明](HUB.md#windows-热点直传)配置局域网访问。
+首次安装请看[从安装到播放](backend/README.md)。仓库包含 Switch 客户端和可独立运行的媒体后端，使用自己的片库和密钥即可。
+
+1. 用下面的命令下载源码。GitHub 的源码 ZIP 不含外部子模块。
+2. 按下方说明构建 `HubVideo.nro`，放入 SD 卡的 `/switch/HubVideo/`。可以先把 MP4 放入 `/config/HubVideo/media/`，用完整应用模式启动并试播。
+3. 要看电脑上的视频，可选 Windows 热点直传（指南第 2 节），或在 Windows、Linux 上启动独立后端，配置 HTTPS 并配对 Switch（第 3～5 节）。跨设备进度同步使用独立后端。WebRTC 直传与相册备份见第 6 节。
 
 ```sh
-git clone --recurse-submodules git@github.com:goverclock/HubVideo.git
+git clone --recurse-submodules https://github.com/goverclock/HubVideo.git
 cd HubVideo
 ```
 
@@ -19,6 +34,7 @@ cd HubVideo
 | --- | --- |
 | `wiliwili/`、`resources/` | 客户端、播放器、蓝牙、缓存与界面资源 |
 | `library/borealis/` | 已纳入本仓库的自定义界面框架，含 Joy-Con 分组、按钮映射和音效修复 |
+| `backend/` | 独立媒体服务、密钥生成、进度同步、验收工具和部署模板 |
 | `Hub-Switch/` | 电脑热点服务、局域网工具、Orange Pi 代理示例和打包脚本 |
 | `tests/` | 蓝牙、Joy-Con、缓存、时间轴、音频和观看进度测试 |
 
@@ -41,7 +57,7 @@ cmake --build out/switch --target HubVideo.nro --parallel 4
 ## 本地工具与数据
 
 - Windows 热点工具需要 Python 的 `cryptography` 包。运行 `Hub-Switch/Start-HubHotspot.ps1 -Library <目录>`。内置只读索引模块位于 `Hub-Switch/source/`。
-- 网络模式依赖独立部署的 Hub 媒体服务。仓库包含代理配置示例，完整的 Hub 手机应用、账户服务和生产环境配置由各自的项目维护。
+- 独立后端复用 `Hub-Switch/source/` 的索引模块，请保留两个目录的相对位置。仅将准备共享的媒体放入片库，密钥和进度数据库保存在仓库外。
 - [可选本地打包说明](Hub-Switch/nsp/README.md)涵盖启动器、外部工具和验证步骤。运行 NRO 无需 NSP 工具。
 - 本地媒体、访问凭据、设备密钥、配对文件、历史记录、SDK 和安装包均不随源码分发。SD 卡配置目录为 `config/HubVideo/`。
 
@@ -59,7 +75,7 @@ c++ -std=c++17 -pthread -Itests/bluetooth -Iwiliwili/include tests/bluetooth/tes
 
 ## English
 
-HubVideo is a personal media player for Nintendo Switch. Switch between Library and Connection Settings with the stick, D-pad or L/R. Check album backup status in Connection Settings and press ZR there to sync now. Browse comics alongside videos. Use the D-pad to turn pages, L/R to zoom out or in, either stick to pan, and ZL/ZR to rotate by 90 degrees. It supports offline playback of available parts of unfinished downloads, original-quality downloads, resumable transfers, playback history and a Windows hotspot mode. Clone with `--recurse-submodules` and follow the commands above. The build produces `out/switch/HubVideo.nro`. Supply your own Hub media endpoint or pair a local hotspot. No server credentials, private keys, media or SDKs are included.
+HubVideo is a personal media player for Nintendo Switch. Switch between Library and Connection Settings with the stick, D-pad or L/R. Check album backup status in Connection Settings and press ZR there to sync now. Browse comics alongside videos. Use the D-pad to turn pages, L/R to zoom out or in, either stick to pan, and ZL/ZR to rotate by 90 degrees. It supports offline playback of available parts of unfinished downloads, original-quality downloads, resumable transfers, playback history and a Windows hotspot mode. Clone with `--recurse-submodules` and follow the commands above. The build produces `out/switch/HubVideo.nro`. Follow the [self-hosting guide](backend/README.md) to run the included Python media server on Windows or Linux, or pair a local Windows hotspot. No server credentials, private keys, media or SDKs are included.
 
 ## 来源与许可
 

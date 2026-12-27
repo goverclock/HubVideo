@@ -62,3 +62,12 @@ history.json
 HubVideo.json
 *.chunks
 *.tail
+/backend/.venv/
+/backend/state/
+/backend/media/
+*.sqlite3*
+media.key
+/backend/Caddyfile
+media-api.json.*
+history.json.*
+*.sqlite

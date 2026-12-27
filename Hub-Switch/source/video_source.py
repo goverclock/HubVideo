@@ -1,4 +1,4 @@
-"""Read-only video index for the HubVideo desktop hotspot."""
+"""Read-only video index shared by the hotspot and the standalone server."""
 import argparse
 import hashlib
 import ipaddress
@@ -43,8 +43,9 @@ VIDEO_TYPES = {'.' + suffix: mime for mime, extensions in (
 
 
 class Library:
-    def __init__(self, root):
+    def __init__(self, root, include=None):
         self.root = root.resolve(strict=True)
+        self.include = include
         self.lock = threading.Lock()
         self.entries = {}
         self.index_ready = False
@@ -64,6 +65,8 @@ class Library:
             found = {}
             for path in sorted(p for p in self.root.rglob('*') if p.suffix.lower() in VIDEO_TYPES):
                 try:
+                    if self.include is not None and not self.include(path):
+                        continue
                     if self.root not in path.resolve().parents or not path.is_file():
                         continue
                     info = path.stat()

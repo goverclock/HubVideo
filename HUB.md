@@ -1,6 +1,6 @@
 # HubVideo for Switch
 
-HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，连接 Hub 的第三方媒体 API。在「我的片库」按文件夹选集，视频卡片会标记本机的观看位置和缓存状态。续播时会向前回退 5 秒。
+HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，可连接[仓库自带的媒体后端](backend/README.md)。在「我的片库」按文件夹选集，视频卡片会标记本机的观看位置和缓存状态。续播时会向前回退 5 秒。
 
 电脑端 HubShare 和 Switch 本地片库按扩展名识别视频，支持 MP4、MKV、MOV、WebM、AVI、FLV、WMV、TS、M2TS、RMVB 等格式，忽略扩展名大小写。媒体接口通过 `container` 返回不含点的小写扩展名，旧清单缺少此字段时按 MP4 处理。播放和缓存均保留原始数据。实际播放能力取决于视频编码、分辨率和设备性能。
 
@@ -23,7 +23,7 @@ HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，连接 Hub
 
 在线缓冲采用 mpv 返回的时间区间。磁盘缓存按文件块在原片中的位置估算，保留分段下载中的缺口。可变码率视频的实际可播放时间可能有偏差，跳转时也可能需要读取附近的关键帧。
 
-「缓存原片」优先使用 WebRTC 电脑直连。香橙派负责验证媒体密钥与交换连接信息。建立直连后，原片字节由电脑发送到 Switch。直连不可用时，应用沿用 HTTPS 分段读取，并在下载期间尝试恢复直连。顶部状态会显示当前线路。下载会对比单连接和双连接的速度，有收益时保留第二条连接。启用在线播放后，下载降低单次读取上限并释放第二条连接。
+「缓存原片」优先使用 WebRTC 电脑直连。媒体后端负责验证密钥与交换连接信息。建立直连后，原片字节由电脑发送到 Switch。直连不可用时，应用沿用 HTTPS 分段读取，并在下载期间尝试恢复直连。顶部状态会显示当前线路。下载会对比单连接和双连接的速度，有收益时保留第二条连接。启用在线播放后，下载降低单次读取上限并释放第二条连接。
 
 电脑直连时，先用单连接测速 12 秒。「尝试并行」表示正在建立第二条连接。「双连接并行」表示两条连接均已就绪，之后每 20 秒比较一次速度。提速不足 8% 时退回单连接，冷却 45 秒后重新测速。持续并行 2 分钟后也会重新测量单连接速度。速度用最近 9 秒的数据计算，1 MB 等于 1,000,000 字节。
 
@@ -41,26 +41,11 @@ HubVideo 打开后会自动查找同一局域网内的配对电脑，检查机�
 
 相册同步状态只在「连接设置」顶部显示。同步期间显示当前步骤、已备份数量和上传速度，结束后显示结果及检查时间。按 **ZR** 可立即检查。
 
-电脑在 `hubshare/SwitchGallery/游戏名 [游戏ID]/` 中保存原始 JPG 和 MP4。无法获取游戏名时只用 ID 建目录。截图与录像用拍摄时间、序号和存储位置区分。录像按 1 MiB 续传，完成后才显示为 MP4。相同路径和大小的文件跳过，遇到同名不同大小的文件保留电脑副本。同步不会删除主机或电脑文件。删除电脑上的备份后，下次扫描可能重新上传。能浏览 HubShare 的设备也能看到备份。
+按[部署指南第 6 节](backend/README.md)启动独立接收端 `Hub-Switch/hub_screenshots.py`。推荐将相册保存在片库之外，如 `SwitchBackup/SwitchGallery/游戏名 [游戏ID]/`。独立后端会跳过 SwitchGallery 目录。请仍将相册与片库分开，避免其他共享工具公开备份。新安装无需旧版合并服务 `hub_source.py` 或额外的视频源脚本。
 
-电脑端统一使用 **HubShare** 作为 Windows 计划任务名和进程名。使用 Python 3.10+，安装 Pillow 和 cryptography。请使用已部署的完整视频源 `video_source.py`，仓库内的热点索引模块仅用于热点模式。合并后不再单独启动相册接收端。旧版升级时先停止接收端，将原相册目录改名为 `SwitchGallery`，再启动合并服务。
+无法获取游戏名时只用 ID 建目录。截图与录像用拍摄时间、序号和存储位置区分。录像按 1 MiB 续传，完成后才显示为 MP4。相同路径和大小的文件跳过，遇到同名不同大小的文件保留电脑副本。同步不会删除主机或电脑文件。删除电脑上的备份后，下次扫描可能重新上传。
 
-```powershell
-python -m pip install Pillow cryptography
-python Hub-Switch/hub_source.py "C:/Hub/tools/video_source.py" "$env:USERPROFILE/Desktop/hubshare"
-```
-
-在仓库根目录用 MinGW-w64 构建无窗口进程。HubShare.exe 在进程内加载指定 Python 目录中的 python3.dll。计划任务的程序填写 HubShare.exe 的绝对路径，参数依次为 pythonw.exe、hub_source.py、video_source.py 和片库目录的绝对路径，保留原有视频源选项。各路径单独加引号。迁移后停用旧任务，避免重复监听。
-
-```powershell
-New-Item -ItemType Directory -Force .HubVideo-build
-windres.exe Hub-Switch/HubShare.rc -O coff -o .HubVideo-build/HubShare.res.o
-gcc.exe -municode -mwindows -Os -s Hub-Switch/HubShare.c .HubVideo-build/HubShare.res.o -o .HubVideo-build/HubShare.exe -lshell32
-```
-
-上例的源脚本路径按实际安装位置替换。未部署视频源时也可单独运行 `python Hub-Switch/hub_screenshots.py --library "$env:USERPROFILE/Desktop/hubshare" --state .HubVideo-build/hotspot`。
-
-沿用下文的两个热点配对文件。电脑端的私钥留在本机。普通局域网通过 UDP 17833 发现接收端，配对认证和传输通过 HTTPS TCP 17833 完成。电脑热点下直接连接 192.168.137.1。只向可信本地网络开放这两个端口。若发现失败，请确认设备同网且允许无线设备互访。合并模式下停止该任务也会暂停视频服务。
+沿用下文的两个热点配对文件。电脑端的私钥留在本机。普通局域网通过 UDP 17833 发现接收端，配对认证和传输通过 HTTPS TCP 17833 完成。电脑热点下直接连接 192.168.137.1。只向可信本地网络开放这两个端口。若发现失败，请确认设备同网且允许无线设备互访。
 
 ## Windows 热点直传
 
@@ -76,7 +61,7 @@ Switch 加入电脑热点后，应用检测到默认的 Windows 热点网段会�
 
 首次启动时可从旧目录 `config/HubWiliwili/` 迁移连接设置、观看记录和缓存。2.2.14 起使用 `config/HubVideo/HubVideo.json` 保存播放器设置。升级时优先从当前目录的 `wiliwili_config.json` 导入，保留旧文件且不覆盖已有新设置。
 
-从 2.1.9 开始，拥有观看进度权限的媒体密钥可让 Switch 与手机 Hub 共用续播位置和看完状态。正常联网时，应用会在浏览片库和开始续播前拉取记录。播放中约每 15 秒保存一次，暂停、退出播放或看完时也会保存。断网期间的更新保存在 SD 卡，应用恢复与香橙派的连接后提交。同步使用原来的线上接口和密钥，电脑热点仍可独立提供片源。
+配对同一个独立后端的设备共用续播位置和看完状态。正常联网时，应用会在浏览片库和开始续播前拉取记录。播放中约每 15 秒保存一次，暂停、退出播放或看完时也会保存。断网期间的更新保存在 SD 卡，应用恢复与媒体后端的连接后提交。同步使用原来的线上接口和密钥，电脑热点仍可独立提供片源。
 
 ## 视频缓存测速
 
@@ -84,9 +69,7 @@ Switch 加入电脑热点后，应用检测到默认的 Windows 热点网段会�
 
 样本使用实际分块写入器，在测试结束后清理。最近一轮结果保存在 SD 卡的 `config/HubVideo/cache-benchmark.txt`。正在测速时选中该项按 **A** 可以停止。缓存或测速期间屏幕可按系统设置自动变暗。缓存连续 5 分钟没有收到或写入新数据时，恢复系统原有的自动休眠设置。主机仍醒着时会继续重试，传输恢复或正在校验原片时重新保持唤醒。任务结束或暂停后恢复原来的自动休眠状态。
 
-第三方媒体密钥只有读权限。手机的多设备进度同步使用 Hub 的配对会话。这个版本的 Switch 续播记录保存在本机。
-
-要开启直连，在现有媒体 API 的 Nginx `server` 块加入 `Hub-Switch/orange-pi/hub-media-connect.conf`。新入口复用媒体密钥鉴权和已运行的 Windows 片源服务。配置检查后重载 Nginx。旧服务器可继续使用 HTTPS 读取。
+独立后端允许持钥设备读取媒体、读写观看进度。开启直传需使用带 WebRTC 的客户端并在服务端启用 `--direct`，见[部署指南第 6 节](backend/README.md)。旧版分离部署的 Nginx 片段无需加入独立后端。
 
 ## 构建
 
