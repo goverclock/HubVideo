@@ -1,6 +1,6 @@
 # HubVideo
 
-**Nintendo Switch · 2.5.1**　[前后端部署指南](backend/README.md) · [使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可范围](#来源与许可)
+**Nintendo Switch · 2.5.2**　[前后端部署指南](backend/README.md) · [使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可范围](#来源与许可)
 
 HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。它支持在同一片库浏览漫画、图片和剧集、直连电脑缓存原片、断点续传和跨设备同步观看进度。还可在 Windows 热点下离线访问电脑片库，并将截图和录像按游戏自动备份到[电脑相册](HUB.md#switch-相册自动备份)。
 
@@ -15,7 +15,7 @@ HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。
 | [![片库中第 5 集已看到 00:17，前四集已看完](docs/images/hubvideo-library.png)](docs/images/hubvideo-library.png) | [![连接设置中的媒体接口、缓存测速和蓝牙音频选项](docs/images/hubvideo-connection.png)](docs/images/hubvideo-connection.png) |
 | 选中看过一部分的剧集，按 **A** 从上次位置回退 5 秒续播，按 **Y** 从头播放。 | 填写接口地址和媒体密钥后选择「测试并保存」。按 **ZR** 检查相册备份。 |
 
-以上画面截自 Switch 模拟器中运行的 HubVideo 2.5.1，使用示例片库。点击图片可查看原图。
+以上画面截自 Switch 模拟器中运行的 HubVideo 2.5.2，使用示例片库。点击图片可查看原图。
 
 ## 快速开始
 
@@ -37,6 +37,12 @@ cd HubVideo
 | `backend/` | 独立媒体服务、密钥生成、进度同步、验收工具和部署模板 |
 | `Hub-Switch/` | 电脑热点服务、局域网工具、Orange Pi 代理示例和打包脚本 |
 | `tests/` | 蓝牙、Joy-Con、缓存、时间轴、音频和观看进度测试 |
+
+## 电脑删除原片后
+
+刷新片库后，已缓存的视频会留在原目录并显示「仅本地」。完整缓存可以续播，部分缓存只能播放已下载的片段。重新放回相同内容并刷新后，条目会跟随电脑端的目录，保留观看进度。删除「仅本地」缓存会移除该条目。
+
+通过 USB 导入的缓存如果没有对应的片名记录，会显示在「未识别缓存」中。让电脑重新提供相同原片并刷新，即可恢复片名。删除电脑原片前，建议先在 Switch 上刷新片库并确认能离线播放。
 
 ## 构建 Switch 客户端
 
@@ -65,6 +71,7 @@ cmake --build out/switch --target HubVideo.nro --parallel 4
 
 ```sh
 python -m unittest discover -s Hub-Switch -p test_hub.py
+c++ -std=c++17 -Iwiliwili/include tests/hub_merge.cpp -o merge-test && ./merge-test
 c++ -std=c++17 -Itests/joy_pair -Ilibrary/borealis/library/include tests/joy_pair/test.cpp -o joy-test
 ./joy-test
 c++ -std=c++17 -pthread -Itests/bluetooth -Iwiliwili/include tests/bluetooth/test.cpp -o bluetooth-test

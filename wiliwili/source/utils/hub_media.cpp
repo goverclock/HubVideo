@@ -149,7 +149,7 @@ std::string checkedPath(const std::string& value) {
     return value;
 }
 
-std::vector<Episode> parseVideos(const json& list) {
+std::vector<Episode> parseVideos(const json& list, bool fromDisk = false) {
     if (!list.is_array()) throw std::runtime_error("片库资料格式无效");
     std::vector<Episode> result;
     for (const auto& row : list) {
@@ -167,7 +167,7 @@ std::vector<Episode> parseVideos(const json& list) {
         auto container = row.value("container", std::string{"mp4"});
         if (!videoContainer(container)) continue;
         result.push_back({std::move(id), name.filename().u8string(), name.parent_path().generic_u8string(),
-            "", size, std::move(path), std::move(container)});
+            "", size, std::move(path), std::move(container), fromDisk && row.value("localOnly", false)});
     }
     std::sort(result.begin(), result.end(), [](const Episode& a, const Episode& b) {
         return a.relativePath < b.relativePath;
@@ -1482,7 +1482,7 @@ std::vector<Episode> savedCatalog(const fs::path& file) {
         std::ifstream input(candidate);
         if (!input) continue;
         try {
-            return parseVideos(json::parse(input));
+            return parseVideos(json::parse(input), true);
         } catch (const std::exception&) {
         }
     }
@@ -1495,7 +1495,8 @@ bool saveCatalog(const fs::path& file, const std::vector<Episode>& episodes) {
     if (error) return false;
     json list = json::array();
     for (const auto& row : episodes) {
-        list.push_back({{"id", row.id}, {"title", row.relativePath}, {"size", row.size},
+        if (!remoteId(row.id)) continue;
+        list.push_back({{"localOnly", row.localOnly}, {"id", row.id}, {"title", row.relativePath}, {"size", row.size},
                         {"container", row.container}});
     }
     const auto pending = fs::u8path(file.u8string() + ".pending");

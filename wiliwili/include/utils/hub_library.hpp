@@ -18,6 +18,7 @@ struct Episode {
     std::uintmax_t size;
     std::string relativePath;
     std::string container = "mp4";
+    bool localOnly = false;
     std::string extension() const { return "." + container; }
 };
 

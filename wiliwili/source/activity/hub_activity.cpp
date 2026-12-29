@@ -5,6 +5,7 @@
 #include "utils/config_helper.hpp"
 #include "utils/hub_library.hpp"
 #include "utils/hub_shelf_policy.hpp"
+#include "utils/hub_merge.hpp"
 #include "utils/hub_media.hpp"
 #include "utils/hub_block_cache.hpp"
 #include "utils/hub_bluetooth.hpp"
@@ -642,8 +643,7 @@ private:
                 media = std::move(testedMedia);
                 directories.clear();
                 refreshProgressEndpoint();
-                episodes = std::move(videos);
-                hub::saveCatalog(root / "catalog.json", episodes);
+                updateShelf(std::move(videos));
                 notice.clear();
                 connectionMessage = "连接成功，设置已保存";
             } else {
@@ -788,7 +788,7 @@ private:
         if (benchmarkRequest.valid() || downloadState || played || modes.empty()) return;
         const Episode* sample = nullptr;
         for (const auto& episode : episodes) {
-            if (hub::remoteId(episode.id) && episode.size && (!sample || episode.size > sample->size)) sample = &episode;
+            if (!episode.localOnly && hub::remoteId(episode.id) && episode.size && (!sample || episode.size > sample->size)) sample = &episode;
         }
         if (!sample) {
             brls::Application::notify("片库里没有可测速的原片");
@@ -881,6 +881,30 @@ private:
         if (cancelled) brls::Application::notify("测速已停止");
         else if (section == Section::Connection) showBenchmarkResults();
         else brls::Application::notify("测速完成，可在连接设置查看");
+    }
+
+    void updateShelf(std::vector<Episode> videos, bool offline = false) {
+        const auto file = root / "catalog.json";
+        auto known = hub::savedCatalog(file);
+        if (offline) {
+            for (const auto& e : known)
+                if (!e.localOnly) videos.push_back(e);
+        }
+        auto previous = hub::savedCatalog(root / "catalog.json.previous");
+        known.insert(known.end(), previous.begin(), previous.end());
+        episodes = hub::mergeShelf(std::move(videos), known, root / "cache",
+            [this](const Episode& e) { return hub::cachedBodySize(cachePath(e), e.size) > 0; },
+            hub::remoteId, hub::videoContainer);
+        if (offline) return;
+        auto available = [this](const Episode& e) {
+            return std::any_of(episodes.begin(), episodes.end(), [&](const Episode& row) {
+                return !row.localOnly && row.id == e.id;
+            });
+        };
+        downloadQueue.erase(std::remove_if(downloadQueue.begin(), downloadQueue.end(),
+            [&](const Episode& e) { return !available(e); }), downloadQueue.end());
+        if (downloadState && !available(downloading)) downloadState->paused = true;
+        if (!hub::saveCatalog(file, episodes)) brls::Application::notify("无法保存片库目录");
     }
 
     using Catalog = std::pair<hub::Media, std::vector<Episode>>;
@@ -1038,13 +1062,12 @@ private:
             try {
                 auto [selectedMedia, videos] = catalogRequest.get();
                 media = std::move(selectedMedia);
-                episodes = std::move(videos);
-                hub::saveCatalog(root / "catalog.json", episodes);
+                updateShelf(std::move(videos));
                 notice.clear();
             } catch (const std::exception&) {
                 media.reset();
                 auto local = hub::localLibrary(root / "media");
-                episodes = hub::savedCatalog(root / "catalog.json");
+                updateShelf({}, true);
                 episodes.insert(episodes.end(), local.begin(), local.end());
                 notice = "片库离线 · 可播放已缓存的片段";
             }
@@ -1217,6 +1240,21 @@ private:
                 if (!error) fs::remove(hub::PartialCache::index(hub::partialPath(target), slot), error);
             if (!error) fs::remove(hub::tailPath(target), error);
             if (error) brls::Application::notify("无法删除缓存");
+            else {
+                auto oldSize = episodes.size();
+                episodes.erase(std::remove_if(episodes.begin(), episodes.end(), [&](const Episode& row) {
+                    return row.localOnly && row.id == episode.id;
+                }), episodes.end());
+                if (episodes.size() != oldSize) {
+                    if (!hub::saveCatalog(root / "catalog.json", episodes))
+                        brls::Application::notify("无法保存片库目录");
+                    if (!folder.empty() && std::none_of(episodes.begin(), episodes.end(),
+                            [&](const Episode& e) { return e.relativePath.find(folder + "/") == 0; })) {
+                        autoFolder = false;
+                        folder = hub::parentFolder(folder);
+                    }
+                }
+            }
             render(false);
         });
         dialog->open();
@@ -1363,7 +1401,8 @@ private:
         ShelfEntry entry{episode.title, watchLabel(progress), "svg/widget-video-play-count-grey.svg", progress.percent()};
         entry.episodeId = episode.id;
         const auto queued = queuedDownload(episode.id);
-        if (isCached) entry.cacheStatus = "已缓存";
+        if (episode.localOnly) entry.cacheStatus = isCached ? "仅本地" : "仅本地 " + cachePercent(partial, episode.size);
+        else if (isCached) entry.cacheStatus = "已缓存";
         else if (queued != downloadQueue.end())
             entry.cacheStatus = fmt::format("排队中 · 第 {} 个", queued - downloadQueue.begin() + 1);
         else if (active || partial) entry.cacheStatus = "已缓存 " + cachePercent(partial, episode.size);
@@ -1371,7 +1410,7 @@ private:
         entry.open = [play] { play(false); };
         entry.openLabel = "播放";
         if (progress.position > 0 && !progress.finished) entry.restart = [play] { play(true); };
-        if (!isCached && hub::remoteId(episode.id) && media) {
+        if (!episode.localOnly && !isCached && hub::remoteId(episode.id) && media) {
             entry.cache = [this, episode] { toggleCache(episode); };
             if (active) entry.cacheLabel = "暂停缓存";
             else if (queued != downloadQueue.end()) entry.cacheLabel = "取消排队";
@@ -1390,7 +1429,7 @@ private:
         Episode selected = episode;
         std::optional<hub::Media> source;
         if (cached(episode)) selected.source = cachePath(episode).u8string();
-        if (selected.source.empty()) source = media;
+        if (selected.source.empty() && !episode.localOnly) source = media;
         auto activeDownload = downloading.id == episode.id ? downloadState : nullptr;
         if (selected.source.empty() && !source) {
 #ifndef MPV_BUNDLE_DLL
