@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 param(
     [string]$Library = "$env:USERPROFILE/Desktop/hubshare",
     [string]$SourceTools = "$PSScriptRoot/source",

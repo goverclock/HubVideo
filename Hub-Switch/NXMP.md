@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 goverclock
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-->
+
 # NXMP player
 
 HubVideo uses [NXMP v0.9.3](https://github.com/proconsule/nxmp/releases/tag/v0.9.3) by proconsule and darkxex. The builder changes the Homebrew Menu metadata and supplies a Hub-specific configuration. The embedded assets, source icon and codecs come from the upstream release.
@@ -7,3 +12,5 @@ The 1.0.4 NSP includes fixes for the pinned player's HTTP directory and fonts. T
 [Source for NXMP v0.9.3](https://github.com/proconsule/nxmp/tree/v0.9.3) · [NXMP build instructions](https://github.com/proconsule/nxmp/blob/master/BUILD.md) · [NXMP license](https://github.com/proconsule/nxmp/blob/master/LICENSE)
 
 The Switch player reads a private address on the local network. The accompanying Python server serves videos from the existing Hub library on the PC. The files are read in their original format.
+
+This document is licensed under [MIT + NO CLAUDE 1.0](LICENSE-MITNC-1.0).

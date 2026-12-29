@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 goverclock
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-->
+
 # HubVideo for Switch
 
 HubVideo 使用 wiliwili 1.6.0 的 Borealis 界面和 mpv 播放器，可连接[仓库自带的媒体后端](backend/README.md)。在「我的片库」按文件夹选集，视频卡片会标记本机的观看位置和缓存状态。续播时会向前回退 5 秒。
@@ -76,3 +81,5 @@ Switch 加入电脑热点后，应用检测到默认的 Windows 热点网段会�
 使用 wiliwili 文档中的 devkitPro 容器和 Switch 媒体库依赖。构建目标为 `HubVideo.nro`，生成产物内的名称为 **HubVideo**。保留上游 GPL-3.0 许可证和致谢。HTTPS 根证书取自 [curl 的 Mozilla 证书包](https://curl.se/docs/caextract.html)。
 
 直连版额外使用 [libdatachannel v0.24.6](https://github.com/paullouisageneau/libdatachannel/tree/v0.24.6) 及该版本锁定的子模块。克隆时加 `--recurse-submodules`，然后运行 `python cmake/prepare_switch_webrtc.py /path/to/libdatachannel`。解压 [Mbed TLS 2.28.10 官方源码](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-2.28.10)，并使用同版本的 devkitPro `switch-mbedtls`。在现有 Switch 构建参数中加入 `-DHUB_WEBRTC_SOURCE_DIR=/path/to/libdatachannel -DHUB_MBEDTLS_SOURCE_DIR=/path/to/mbedtls-2.28.10`，再构建 `HubVideo.nro`。WebRTC 使用独立编译的 DTLS 模块，启用电脑端协商所需的 SRTP 扩展，并校验对端证书指纹。
+
+本文档采用 [MIT + NO CLAUDE 1.0](Hub-Switch/LICENSE-MITNC-1.0)。

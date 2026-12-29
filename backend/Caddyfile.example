@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 media.example.com {
     handle /media-api/v1/* {
         reverse_proxy 127.0.0.1:17834

@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 goverclock
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-->
 
 # HubVideo for Switch
 
@@ -22,3 +26,5 @@ python -m unittest discover -s Hub-Switch -p test_hub.py
 生成包和电脑配置包含相同的随机片库访问码，请仅在自己的设备间使用。连接使用局域网 HTTP。媒体服务只提供可访问目录里的 MP4，支持分段读取，拒绝链接和父目录跳转。移动网络和跨网访问留待后续接入现有 Hub 协议。
 
 播放器与解码器来源见 [NXMP.md](NXMP.md)。
+
+本目录的独立电脑端服务和文档采用 [MIT + NO CLAUDE 1.0](LICENSE-MITNC-1.0)。客户端打包工具和第三方组件除外，详见[许可范围](../README.md#来源与许可)。

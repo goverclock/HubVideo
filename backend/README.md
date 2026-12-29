@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 goverclock
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-->
+
 # HubVideo 从安装到播放
 
 前端是 Switch 上的 HubVideo，后端运行在存放视频的电脑或服务器上。可以先用一段自己的 MP4 验证播放，再导入完整片库。无需作者的服务器、账号或密钥。
@@ -190,3 +195,5 @@ sudo -u hubvideo backend/.venv/bin/python -B backend/verify.py --state /var/lib/
 | POST connect | 可选直传，提交 id 与 SDP offer，返回 SDP answer 和 max_range |
 
 在虚拟环境运行 `python -B backend/test_server.py -v`。基础依赖运行 7 项，安装直传依赖后另测真实回环 DataChannel。测试使用临时文件、一次性随机密钥，不访问用户片库。
+
+本目录的独立媒体服务、配置、测试和文档采用 [MIT + NO CLAUDE 1.0](LICENSE)。依赖库保留各自的许可证。

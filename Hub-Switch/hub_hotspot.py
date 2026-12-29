@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Read-only HTTPS access to the Hub library over Windows Mobile Hotspot."""
 import argparse
 from datetime import datetime, timezone

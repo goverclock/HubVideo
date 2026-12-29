@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 goverclock
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Run the HubShare Python entry point in this windowless process.
 #include <windows.h>
 #include <shellapi.h>

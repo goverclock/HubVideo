@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Serve the local Hub video library over a private LAN for the Switch client."""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """One authenticated offer grants a short-lived DataChannel for one immutable file."""
 import asyncio
 import json

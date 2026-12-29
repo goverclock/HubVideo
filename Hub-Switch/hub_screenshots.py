@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Paired local receiver for HubVideo screenshots and original album clips."""
 import argparse
 import hmac

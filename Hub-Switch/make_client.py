@@ -9,8 +9,6 @@ import secrets
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from hub_video import Library, private_network
-
 PLAYER_ARCHIVE_SHA = "9a1dec7af9721ca6ad9f83788f9df0721f5be35017e719f08ff5bac0839d1b3f"
 
 
@@ -59,6 +57,8 @@ def nxmp_config(base: bytes, cfg: dict, data_path="/switch/HubVideo", relay=None
 
 
 def main():
+    from hub_video import Library, private_network
+
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("player", "config", "library", "out"):
         cli.add_argument("--" + name, type=Path, required=True)

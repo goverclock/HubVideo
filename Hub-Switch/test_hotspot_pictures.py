@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Run with the HubShare tools directory on PYTHONPATH."""
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer

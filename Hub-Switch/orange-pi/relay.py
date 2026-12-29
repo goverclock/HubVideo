@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Run the local read-only source and reconnect the private Pi tunnel when necessary."""
 from pathlib import Path
 import argparse

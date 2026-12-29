@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Run the installed Hub video source and its paired LAN album receiver in one process."""
 from pathlib import Path
 import sys

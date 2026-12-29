@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Read-only video index shared by the hotspot and the standalone server."""
 import argparse
 import hashlib

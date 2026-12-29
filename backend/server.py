@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 goverclock
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """HubVideo media API. Bind only to loopback behind a TLS reverse proxy."""
 import argparse
 import asyncio

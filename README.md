@@ -1,6 +1,6 @@
 # HubVideo
 
-**Nintendo Switch · 2.5.1**　[前后端部署指南](backend/README.md) · [使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可证](LICENSE)
+**Nintendo Switch · 2.5.1**　[前后端部署指南](backend/README.md) · [使用说明](HUB.md) · [English](#english) · [上游文档](README.upstream.md) · [许可范围](#来源与许可)
 
 HubVideo 是一个基于 wiliwili、Borealis 和 mpv 的个人片库播放器。它支持在同一片库浏览漫画、图片和剧集、直连电脑缓存原片、断点续传和跨设备同步观看进度。还可在 Windows 热点下离线访问电脑片库，并将截图和录像按游戏自动备份到[电脑相册](HUB.md#switch-相册自动备份)。
 
@@ -79,4 +79,16 @@ HubVideo is a personal media player for Nintendo Switch. Switch between Library 
 
 ## 来源与许可
 
-基于 [wiliwili](https://github.com/xfangfang/wiliwili/tree/88e5876bea9502d06f46a8656e3530684d3aaf7d) 和 [Borealis](https://github.com/xfangfang/borealis/tree/5f08b286f3df737f3321d2247a6fe633fcead03c) 的源码快照。保留 [GPL-3.0](LICENSE)、[Borealis 许可证](library/borealis/LICENSE)、[NOTICE](library/borealis/NOTICE) 和 [nx-hbloader 许可](Hub-Switch/nsp/launcher/LICENSE)。第三方库和资源各自遵循原许可证。
+本仓库按组件授权。下列许可分别适用。
+
+| 范围 | 许可证 |
+| --- | --- |
+| Switch 客户端、构建脚本和客户端测试 | [GPL-3.0](LICENSE)，第三方组件按原许可 |
+| [独立媒体后端](backend/)，包括测试、部署配置和文档 | [MIT + NO CLAUDE 1.0](backend/LICENSE) |
+| [Hub-Switch](Hub-Switch/) 中标有 `LicenseRef-MITNC-1.0` 的电脑端服务、热点、相册接收、转发工具、测试和文档，以及 [HUB.md](HUB.md) | [MIT + NO CLAUDE 1.0](Hub-Switch/LICENSE-MITNC-1.0) |
+
+`Hub-Switch/make_client.py` 和 `Hub-Switch/nsp/` 属于客户端打包工具，不适用 MITNC。单独分发上述服务或工具时，请附带对应的完整许可文本。
+
+The standalone backend, marked Hub-Switch companion files and HUB.md use [MITNC-1.0](https://github.com/the-shop/mitnc/tree/main/versions/MITNC-1.0) (MIT + NO CLAUDE). Its exclusions do not apply to the GPL client, its build tools or third-party components.
+
+Switch 客户端基于 [wiliwili](https://github.com/xfangfang/wiliwili/tree/88e5876bea9502d06f46a8656e3530684d3aaf7d) 和 [Borealis](https://github.com/xfangfang/borealis/tree/5f08b286f3df737f3321d2247a6fe633fcead03c) 的源码快照。保留 [GPL-3.0](LICENSE)、[Borealis 许可证](library/borealis/LICENSE)、[NOTICE](library/borealis/NOTICE) 和 [nx-hbloader 许可](Hub-Switch/nsp/launcher/LICENSE)。第三方库和资源各自遵循原许可证。
